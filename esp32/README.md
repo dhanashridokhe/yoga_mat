@@ -24,8 +24,8 @@ This directory contains the ready-to-flash Arduino firmware for connecting your 
 | :--- | :--- | :--- | :--- |
 | **Front FSR 1** | Forefoot / Ball of Left Foot | **GPIO 36** (VP) | ADC1 channel |
 | **Front FSR 2** | Forefoot / Ball of Right Foot | **GPIO 39** (VN) | ADC1 channel |
-| **Middle FSR 1** | Midfoot / Arch Left | **GPIO 34** | ADC1 channel (Values exchanged with FSR 2) |
-| **Middle FSR 2** | Midfoot / Arch Right | **GPIO 35** | ADC1 channel (Values exchanged with FSR 1) |
+| **Middle FSR 1** | Midfoot / Arch Left | **GPIO 34** | ADC1 channel |
+| **Middle FSR 2** | Midfoot / Arch Right | **GPIO 35** | ADC1 channel |
 | **Back FSR 1** | Rearfoot / Heel Left | **GPIO 32** | ADC1 channel |
 | **Back FSR 2** | Rearfoot / Heel Right | **GPIO 33** | ADC1 channel |
 

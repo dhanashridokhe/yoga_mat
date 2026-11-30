@@ -108,10 +108,9 @@ void loop() {
     int back_fsr2   = readScaledADC(PIN_BACK_FSR2);
 
     // Construct JSON Payload matching pressureService.ts schema
-    // Note: Middle FSR 1 and FSR 2 values are exchanged as requested
     String jsonPayload = "{";
     jsonPayload += "\"front\":{\"fsr1\":" + String(front_fsr1) + ",\"fsr2\":" + String(front_fsr2) + "},";
-    jsonPayload += "\"middle\":{\"fsr1\":" + String(middle_fsr2) + ",\"fsr2\":" + String(middle_fsr1) + "},";
+    jsonPayload += "\"middle\":{\"fsr1\":" + String(middle_fsr1) + ",\"fsr2\":" + String(middle_fsr2) + "},";
     jsonPayload += "\"back\":{\"fsr1\":" + String(back_fsr1) + ",\"fsr2\":" + String(back_fsr2) + "}";
     jsonPayload += "}";
 
@@ -132,8 +131,8 @@ void loop() {
       int httpCode = http.PUT(jsonPayload);
 
       if (httpCode == HTTP_CODE_OK || httpCode == 200) {
-        Serial.printf("[Firebase OK] Front: %d/%d | Mid (Exchanged): %d/%d | Back: %d/%d\n",
-                      front_fsr1, front_fsr2, middle_fsr2, middle_fsr1, back_fsr1, back_fsr2);
+        Serial.printf("[Firebase OK] Front: %d/%d | Mid: %d/%d | Back: %d/%d\n",
+                      front_fsr1, front_fsr2, middle_fsr1, middle_fsr2, back_fsr1, back_fsr2);
       } else {
         Serial.printf("[Firebase Error] HTTP %d: %s\n", httpCode, http.errorToString(httpCode).c_str());
         if (httpCode == 401 || httpCode == 403) {

@@ -82,9 +82,15 @@ export function subscribePressure(
             return
           }
 
+          const rawMiddle = parseRegion(val['middle'])
+
           callback({
             front:  parseRegion(val['front']),
-            middle: parseRegion(val['middle']),
+            // Middle: fsr1 sensor value store in fsr2, and fsr2 value store in fsr1
+            middle: {
+              fsr1: rawMiddle.fsr2,
+              fsr2: rawMiddle.fsr1,
+            },
             back:   parseRegion(val['back']),
             updatedAt: Date.now(),
           })
