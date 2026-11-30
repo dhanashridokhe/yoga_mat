@@ -2,7 +2,7 @@ import { voiceCoach } from '../lib/voiceCoach'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CoachResult } from '../lib/coachCues'
 import type { Landmark } from '../lib/drawPose'
-import { emptyScores, POSE_CLASSES, type PoseClassId } from '../lib/landmarks'
+import { emptyScores, POSE_CLASSES, POSE_META, type PoseClassId } from '../lib/landmarks'
 import { MlPoseClassifier } from '../lib/mlClassifier'
 import {
   evaluatePoseAlignment,
@@ -54,7 +54,7 @@ const INITIAL_FROZEN: FrozenState = {
   declaredAt: 0,
 }
 
-const COUNTDOWN_DURATION_MS = 5000 // Exactly 5 seconds initial posture analysis
+const COUNTDOWN_DURATION_MS = 2000 // 2 seconds stabilization & posture calibration
 
 const INITIAL_LIVE_PROGRESS: LivePostureProgress = {
   accuracy: 0,
@@ -68,7 +68,7 @@ const INITIAL_LIVE_PROGRESS: LivePostureProgress = {
   topFaultsSummary: [],
 }
 
-export function usePoseClassifier(targetId: PoseClassId | null) {
+export function usePoseClassifier(targetId: PoseClassId | 'auto' | null) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const detectorRef = useRef<PoseDetector | null>(null)
   const classifierRef = useRef<MlPoseClassifier | null>(null)
@@ -239,31 +239,34 @@ export function usePoseClassifier(targetId: PoseClassId | null) {
             bestClass = id
           }
         }
-        const predicted = bestScore >= 0.4 ? bestClass : null
-        const activeTarget = targetRef.current ?? predicted ?? 'downdog'
+        const predicted = bestScore >= 0.22 ? bestClass : null
+        const activeTarget = (targetRef.current && targetRef.current !== 'auto')
+          ? targetRef.current
+          : (predicted ?? bestClass ?? 'downdog')
         const targetMlProb = smoothed[activeTarget] ?? bestScore
 
         if (isCountingDown) {
-          // ── PHASE 1: 5-SECOND POSTURE ANALYSIS COUNTDOWN ────────────────────
-          // DO NOT generate a matching score or declare the pose correct.
+          // ── PHASE 1: 2-SECOND POSTURE STABILIZATION & SCAN ──────────────────
           setCountdownActive(true)
           setCountdownRemainingSec(remainingSec)
           setCountdownProgress(progress)
 
+          const preliminaryEval = evaluatePoseAlignment(activeTarget, detected.normalized, targetMlProb)
+
           setIssue('tracking')
           setLandmarks(detected.normalized)
           setLabel(predicted)
-          setConfidence(0) // No matching score during countdown
+          setConfidence(Math.round(preliminaryEval.accuracy) / 100)
           setScores(smoothed)
-          setPostureEvaluation(null)
+          setPostureEvaluation(preliminaryEval)
 
           setGuidance({
-            cues: [`Analyzing posture… hold steady (${remainingSec}s)`],
+            cues: [`Analyzing ${bestClass ? POSE_META[bestClass]?.name : 'posture'}… hold steady (${remainingSec}s)`],
             cuesMr: [`मुद्रा विश्लेषण सुरू आहे… स्थिर रहा (${remainingSec} से)`],
-            detailedCues: [],
+            detailedCues: preliminaryEval.faults.length > 0 ? preliminaryEval.faults : preliminaryEval.warnings.slice(0, 2),
             status: 'okay',
-            score: 0, // No score declared during initial analysis
-            matched: false, // Do not declare pose correct during initial analysis
+            score: Math.round(preliminaryEval.accuracy) / 100,
+            matched: false,
             isSettling: true,
             settlingRemainingSec: remainingSec,
           })
@@ -297,21 +300,30 @@ export function usePoseClassifier(targetId: PoseClassId | null) {
           setPostureEvaluation(evalResult)
           setLiveProgress(liveReport)
 
-          // Direct specific correction cues
+          // Direct specific correction cues (English & Marathi) with exact joint degrees
           const activeCues =
             evalResult.faults.length > 0
               ? evalResult.faults.map((f) => `${f.jointNameEn}: ${f.en}`)
-              : [evalResult.primaryCueEn]
+              : evalResult.warnings.length > 0
+                ? evalResult.warnings.map((w) => `${w.jointNameEn}: ${w.en}`)
+                : [evalResult.primaryCueEn]
 
           const activeCuesMr =
             evalResult.faults.length > 0
               ? evalResult.faults.map((f) => `${f.jointNameMr}: ${f.mr}`)
-              : [evalResult.primaryCueMr]
+              : evalResult.warnings.length > 0
+                ? evalResult.warnings.map((w) => `${w.jointNameMr}: ${w.mr}`)
+                : [evalResult.primaryCueMr]
+
+          const displayDetailed =
+            evalResult.faults.length > 0
+              ? evalResult.faults
+              : evalResult.warnings.slice(0, 2)
 
           setGuidance({
             cues: activeCues,
             cuesMr: activeCuesMr,
-            detailedCues: evalResult.faults,
+            detailedCues: displayDetailed,
             status: evalResult.status,
             score: dynamicAccuracy / 100,
             matched: evalResult.isMatched,

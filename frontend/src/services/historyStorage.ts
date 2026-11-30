@@ -6,7 +6,7 @@ import type {
   ImprovementTrend,
 } from '../types/session'
 import { ref, set } from 'firebase/database'
-import { db } from '../lib/firebase'
+import { db, auth } from '../lib/firebase'
 import { backendApi } from './backendApi'
 
 const STORAGE_KEY = 'yoga_pose_session_history_v1'
@@ -60,10 +60,12 @@ export const historyStorage = {
       const updated = [session, ...filtered]
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
 
-      // Also persist to Firebase database /sessions if reachable
+      // Also persist to Firebase database /sessions if reachable (only when authenticated)
       try {
-        const sessionRef = ref(db, `sessions/${session.id}`)
-        void set(sessionRef, session).catch(() => {})
+        if (auth.currentUser) {
+          const sessionRef = ref(db, `sessions/${session.id}`)
+          void set(sessionRef, session).catch(() => {})
+        }
       } catch {
         // Fallback gracefully if Firebase is offline or unconfigured
       }
@@ -86,8 +88,10 @@ export const historyStorage = {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
 
       try {
-        const sessionRef = ref(db, `sessions/${id}`)
-        void set(sessionRef, null).catch(() => {})
+        if (auth.currentUser) {
+          const sessionRef = ref(db, `sessions/${id}`)
+          void set(sessionRef, null).catch(() => {})
+        }
       } catch {}
     } catch (e) {
       console.error('Failed to delete session from localStorage:', e)
@@ -343,26 +347,10 @@ export const historyStorage = {
       })
     }
 
-    // Default recommendation if no joint faults recorded yet
-    if (areasNeedingImprovement.length === 0) {
-      const avgMat = Math.round(
-        sessions.reduce((a, b) => a + (Number(b.matBalanceScore) || 0), 0) / (totalSessions || 1),
-      )
-      if (avgMat < 80) {
-        areasNeedingImprovement.push({
-          jointNameEn: 'Smart Mat Lateral Balance',
-          jointNameMr: 'स्मार्ट मॅट तोल संतुलन',
-          faultFrequency: totalSessions,
-          avgDeviationDeg: 8,
-          recommendationEn:
-            'Focus on equal ground pressure through both feet to stabilize your smart mat balance score.',
-          recommendationMr:
-            'मॅटवरील संतुलन सुधारण्यासाठी दोन्ही पायांवर समान भार देण्याचा सराव करा.',
-        })
-      }
-    }
+    // Strictly genuine: Do not fabricate or default any areas needing improvement
+    // If no joint faults occurred in saved sessions, areasNeedingImprovement remains empty
 
-    // Determine Key Strengths
+    // Determine genuine strengths based on actual AI posture telemetry
     const strengths: ImprovementTrend['strengths'] = []
     const avgCamera = Math.round(
       sessions.reduce((a, b) => a + (Number(b.cameraAccuracy) || 0), 0) / (totalSessions || 1),
@@ -370,13 +358,47 @@ export const historyStorage = {
     const avgMat = Math.round(
       sessions.reduce((a, b) => a + (Number(b.matBalanceScore) || 0), 0) / (totalSessions || 1),
     )
+    const totalMatchedSec = sessions.reduce(
+      (a, b) => a + (Number(b.matchedTimeSec) || 0),
+      0,
+    )
 
-    if (avgCamera >= 80) {
+    if (avgCamera >= 70) {
       strengths.push({
-        titleEn: 'High Camera Pose Precision',
+        titleEn: 'High Camera Pose Accuracy',
         titleMr: 'उत्कृष्ट कॅमेरा आसन अचूकता',
-        descriptionEn: `Consistently maintaining an average camera accuracy of ${avgCamera}% across practices.`,
-        descriptionMr: `सरावादरम्यान सरासरी ${avgCamera}% इतकी उच्च कॅमेरा अचूकता सातत्याने राखली आहे.`,
+        descriptionEn: `Maintained an average camera pose precision of ${avgCamera}% across ${totalSessions} recorded session${totalSessions > 1 ? 's' : ''}.`,
+        descriptionMr: `नोंदवलेल्या ${totalSessions} सत्रांमध्ये सरासरी ${avgCamera}% इतकी उच्च कॅमेरा आसन अचूकता सातत्याने राखली आहे.`,
+      })
+    }
+
+    if (totalMatchedSec >= 10) {
+      const min = Math.floor(totalMatchedSec / 60)
+      const sec = totalMatchedSec % 60
+      const durationStr = min > 0 ? `${min}m ${sec}s` : `${sec}s`
+      strengths.push({
+        titleEn: 'Sustained Posture Stability',
+        titleMr: 'स्थिर आसन स्थिती',
+        descriptionEn: `Sustained verified target pose alignment for a cumulative total of ${durationStr} across all sessions.`,
+        descriptionMr: `लक्षित आसनात एकूण ${durationStr} कालावधीसाठी अचूक शरीरस्थिती यशस्वीरीत्या राखली.`,
+      })
+    }
+
+    if (sortedFaults.length === 0 && totalSessions >= 1) {
+      strengths.push({
+        titleEn: 'Clean Joint Alignment',
+        titleMr: 'दोषरहित सांधे कोन',
+        descriptionEn: 'Maintained correct joint angles with zero biomechanical misalignment faults detected.',
+        descriptionMr: 'कोणतीही सांधे कोन त्रुटी न आढळता सुरक्षित व परिपूर्ण शारीरिक स्थिती राखली.',
+      })
+    }
+
+    if (overallTrendPct > 0) {
+      strengths.push({
+        titleEn: 'Positive Form Progression',
+        titleMr: 'प्रगतीशील सुधारणा',
+        descriptionEn: `Pose accuracy improved by +${overallTrendPct}% over consecutive practice sessions.`,
+        descriptionMr: `मागील सत्रांच्या तुलनेत आसन अचूकतेत +${overallTrendPct}% सकारात्मक प्रगती नोंदवली.`,
       })
     }
 
@@ -384,17 +406,17 @@ export const historyStorage = {
       strengths.push({
         titleEn: 'Solid Mat Grounding & Balance',
         titleMr: 'मॅटवरील स्थिर तोल व पकड',
-        descriptionEn: `Strong core stability with ${avgMat}% average smart mat balance score.`,
+        descriptionEn: `Strong core stability with ${avgMat}% average smart mat balance score across all sessions.`,
         descriptionMr: `सरासरी ${avgMat}% स्मार्ट मॅट तोल गुणांसह उत्तम शारीरिक स्थिरता प्राप्त झाली आहे.`,
       })
     }
 
-    if (totalSessions >= 3) {
+    if (totalSessions >= 2) {
       strengths.push({
         titleEn: 'Dedicated Practice Consistency',
         titleMr: 'सातत्यपूर्ण योग साधना',
-        descriptionEn: `Completed ${totalSessions} guided yoga sessions with accumulating muscle memory.`,
-        descriptionMr: `${totalSessions} मार्गदर्शित योग सत्रे पूर्ण करून स्नायूंची स्मरणशक्ती मजबूत केली आहे.`,
+        descriptionEn: `Completed ${totalSessions} guided yoga session${totalSessions > 1 ? 's' : ''} with accumulating muscle memory and posture awareness.`,
+        descriptionMr: `${totalSessions} मार्गदर्शित योग सत्रे पूर्ण करून स्नायूंची स्मरणशक्ती आणि आसन जाणीव मजबूत केली आहे.`,
       })
     }
 

@@ -274,12 +274,13 @@ class VoiceCoach {
   }
 
   /**
-   * Real-time directional voice instruction delivered while pose is scoring
-   * to guide the practitioner toward higher accuracy.
+   * Real-time directional voice instruction delivered while pose is scoring.
+   * ONLY speaks the specific posture adjustment needed — never mentions
+   * accuracy percentages, match status, or "hold steady" praise.
    */
   public speakAccurationInstruction(params: AccurationParams) {
     if (!this.activeSession) return
-    const { scorePct, topCueEn, topCueMr, matched, poseName, poseId, mode } = params
+    const { scorePct, topCueEn, topCueMr, poseId, mode } = params
     if (mode === 'off' || typeof window === 'undefined' || !('speechSynthesis' in window)) return
     if (!this.activeSession) return
 
@@ -289,39 +290,29 @@ class VoiceCoach {
     let speechEn = ''
     let speechMr = ''
 
-    // 1. Posture matched or top score tier (>= 85%)
-    if (matched || scorePct >= 85) {
-      speechEn = 'Great alignment! ' + scorePct + ' percent accuracy. Hold steady.'
-      speechMr = 'उत्तम मुद्रा! ' + scorePct + ' टक्के अचूकता. मुद्रा स्थिर ठेवा.'
-    }
-    // 2. Specific angular deviation fault cue
-    else if (topCueEn) {
+    // 1. Specific angular deviation fault cue — highest priority
+    if (topCueEn) {
       const cleanEn = topCueEn.replace(/^[^:]+:\s*/, '').replace(/\s*\(.*?\)\s*/g, '').trim()
-      const cleanMr = topCueMr ? topCueMr.replace(/^[^:]+:\s*/, '').replace(/\s*\(.*?\)\s*/g, '').trim() : cleanEn
-
-      if (scorePct >= 65) {
-        speechEn = cleanEn + '. Accuracy ' + scorePct + ' percent, almost there.'
-        speechMr = cleanMr + '. अचूकता ' + scorePct + ' टक्के, आणखी थोडे सुधारा.'
-      } else {
-        speechEn = cleanEn + ' to improve accuracy.'
-        speechMr = 'अचूकता वाढवण्यासाठी ' + cleanMr + '.'
-      }
+      const cleanMr = topCueMr
+        ? topCueMr.replace(/^[^:]+:\s*/, '').replace(/\s*\(.*?\)\s*/g, '').trim()
+        : cleanEn
+      speechEn = cleanEn
+      speechMr = cleanMr
     }
-    // 3. Fallback to curriculum posture cue tier for this pose
-    else if (poseId && POSE_CUES[poseId]) {
+    // 2. Curriculum posture cue for this pose based on score tier
+    else if (poseId) {
+      const cues = POSE_CUES[poseId] ?? FALLBACK_CUES
       const tier: CueTier = scorePct >= 65 ? 'high' : scorePct >= 45 ? 'mid' : 'low'
-      const pool = POSE_CUES[poseId][tier]
+      const pool = cues[tier]
       if (pool && pool.length > 0) {
         const item = pool[Math.floor(Math.random() * pool.length)]
-        speechEn = item.en + ' Current accuracy ' + scorePct + ' percent.'
-        speechMr = item.mr + ' चालू अचूकता ' + scorePct + ' टक्के.'
+        speechEn = item.en
+        speechMr = item.mr
       }
     }
 
-    if (!speechEn) {
-      speechEn = 'Adjust your posture to align with ' + poseName + '. Accuracy ' + scorePct + ' percent.'
-      speechMr = poseName + ' साठी मुद्रा सुधारा. अचूकता ' + scorePct + ' टक्के.'
-    }
+    // Nothing to say
+    if (!speechEn) return
 
     if (this.lastSpokenText === speechEn && now - this.lastSpokenTime < this.repeatCooldownMs) return
 
@@ -366,9 +357,10 @@ class VoiceCoach {
   }
 
   /**
-   * Confirmation spoken when posture meets target criteria.
+   * Confirmation spoken once when posture first matches target.
+   * Simple, brief — no accuracy numbers.
    */
-  public speakPoseMatch(name: string, sanskrit: string, mode: VoiceMode, scorePct: number = 88) {
+  public speakPoseMatch(name: string, sanskrit: string, mode: VoiceMode, _scorePct: number = 88) {
     if (!this.activeSession || mode === 'off' || typeof window === 'undefined' || !('speechSynthesis' in window)) return
     const now = performance.now()
     if (this.lastSpokenText === 'match_' + name && now - this.lastSpokenTime < 10000) return
@@ -379,8 +371,8 @@ class VoiceCoach {
     this.lastSpokenText = 'match_' + name
     this.isSpeaking     = true
 
-    const enText = 'Superb form! ' + name + ' achieved with ' + scorePct + ' percent accuracy. Hold steady!'
-    const mrText = 'उत्तम मुद्रा! ' + sanskrit + ' ' + scorePct + ' टक्के अचूकतेसह साध्य झाली. मुद्रा स्थिर ठेवा!'
+    const enText = 'Well done! ' + name + '. Hold this position and breathe.'
+    const mrText = 'शाब्बास! ' + sanskrit + '. ही मुद्रा स्थिर ठेवा आणि श्वास घ्या.'
 
     if (mode === 'mr') {
       this.speakUtterance(mrText, 'mr-IN', 0.90, () => { this.isSpeaking = false }, 'hi-IN')

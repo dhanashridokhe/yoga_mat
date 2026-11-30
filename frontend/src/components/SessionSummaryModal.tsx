@@ -2,6 +2,8 @@ import type { SessionSummaryData } from '../types/session'
 
 interface SessionSummaryModalProps {
   session: SessionSummaryData
+  isSaved?: boolean
+  onSave?: () => void
   onClose: () => void
   onViewHistory?: () => void
 }
@@ -15,6 +17,8 @@ function formatDuration(sec: number): string {
 
 export function SessionSummaryModal({
   session,
+  isSaved = false,
+  onSave,
   onClose,
   onViewHistory,
 }: SessionSummaryModalProps) {
@@ -26,9 +30,15 @@ export function SessionSummaryModal({
         <div className="flex items-start justify-between border-b border-[#363739]/60 pb-5">
           <div>
             <div className="flex items-center gap-2">
-              <span className="rounded-full border border-emerald-500/40 bg-emerald-950/50 px-2.5 py-0.5 text-[10px] font-mono font-bold tracking-wide text-emerald-300 uppercase">
-                Session Complete · सत्र समाप्त
-              </span>
+              {isSaved ? (
+                <span className="rounded-full border border-emerald-500/40 bg-emerald-950/50 px-2.5 py-0.5 text-[10px] font-mono font-bold tracking-wide text-emerald-300 uppercase">
+                  ✓ Saved to History · सेव्ह झाले
+                </span>
+              ) : (
+                <span className="rounded-full border border-amber-500/40 bg-amber-950/50 px-2.5 py-0.5 text-[10px] font-mono font-bold tracking-wide text-amber-300 uppercase">
+                  Practice Complete · Unsaved
+                </span>
+              )}
               <span className="text-xs font-mono text-[#6a6b6c]">
                 {new Date(session.timestamp).toLocaleTimeString([], {
                   hour: '2-digit',
@@ -58,6 +68,24 @@ export function SessionSummaryModal({
           </button>
         </div>
 
+        {/* Unsaved Warning / Call to Action Banner */}
+        {!isSaved && onSave && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-950/20 px-4 py-3 text-xs text-amber-200">
+            <div className="flex items-center gap-2">
+              <span className="text-base">💡</span>
+              <span>This session is not saved yet. Click <strong>Save Session</strong> to record your results in Progress History.</span>
+            </div>
+            <button
+              type="button"
+              onClick={onSave}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 transition-all shrink-0 key-shadow"
+            >
+              <span>💾</span>
+              <span>Save Session Now</span>
+            </button>
+          </div>
+        )}
+
         {/* 4 Core KPI Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {/* Duration */}
@@ -69,7 +97,7 @@ export function SessionSummaryModal({
               {formatDuration(session.durationSec)}
             </p>
             <p className="mt-1 text-[10px] font-mono text-[#6a6b6c]">
-              Hold: {formatDuration(session.matchedTimeSec)}
+              Total Active Time
             </p>
           </div>
 
@@ -86,16 +114,16 @@ export function SessionSummaryModal({
             </p>
           </div>
 
-          {/* Smart Mat Score */}
+          {/* Posture Hold Time */}
           <div className="rounded-xl border border-sky-500/40 bg-[#111214] p-3.5 key-shadow-subtle">
             <p className="text-[10px] font-mono tracking-wider text-sky-400 uppercase">
-              Mat Balance
+              Posture Hold
             </p>
             <p className="mt-1 text-2xl font-bold text-sky-400 tabular-nums font-mono">
-              {session.matBalanceScore}%
+              {formatDuration(session.matchedTimeSec)}
             </p>
             <p className="mt-1 text-[10px] font-mono text-[#6a6b6c]">
-              Equilibrium
+              Target Form Hold
             </p>
           </div>
 
@@ -174,23 +202,48 @@ export function SessionSummaryModal({
         )}
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#363739]/60">
-          {onViewHistory && (
-            <button
-              type="button"
-              onClick={onViewHistory}
-              className="rounded-lg border border-[#363739] bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:border-[#ff6363] transition-all"
-            >
-              View Progress Reports
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg bg-[#e6e6e6] px-5 py-2 text-xs font-semibold text-[#1b1c1e] hover:bg-white transition-all key-shadow"
-          >
-            Done
-          </button>
+        <div className="flex items-center justify-between gap-3 pt-4 border-t border-[#363739]/60">
+          <div>
+            {onViewHistory && (
+              <button
+                type="button"
+                onClick={onViewHistory}
+                className="rounded-lg border border-[#363739] bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:border-[#ff6363] transition-all"
+              >
+                View Progress Reports
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            {!isSaved && onSave ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-lg border border-[#363739] bg-transparent px-4 py-2 text-xs font-medium text-[#9c9c9d] hover:bg-[#111214] hover:text-white transition-all"
+                >
+                  Close without Saving
+                </button>
+                <button
+                  type="button"
+                  onClick={onSave}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-500 transition-all key-shadow"
+                >
+                  <span>💾</span>
+                  <span>Save Session</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg bg-[#e6e6e6] px-5 py-2 text-xs font-semibold text-[#1b1c1e] hover:bg-white transition-all key-shadow"
+              >
+                Done
+              </button>
+            )}
+          </div>
         </div>
 
       </div>

@@ -17,10 +17,20 @@
 import type { Landmark } from './drawPose'
 import { emptyScores, POSE_CLASSES, POSE_META, type PoseClassId } from './landmarks'
 
-const LEFT_HIP       = 23
-const RIGHT_HIP      = 24
-const LEFT_SHOULDER  = 11
-const RIGHT_SHOULDER = 12
+const LEFT_SHOULDER    = 11
+const RIGHT_SHOULDER   = 12
+const LEFT_ELBOW       = 13
+const RIGHT_ELBOW      = 14
+const LEFT_WRIST       = 15
+const RIGHT_WRIST      = 16
+const LEFT_HIP         = 23
+const RIGHT_HIP        = 24
+const LEFT_KNEE        = 25
+const RIGHT_KNEE       = 26
+const LEFT_ANKLE       = 27
+const RIGHT_ANKLE      = 28
+const LEFT_FOOT_INDEX  = 31
+const RIGHT_FOOT_INDEX = 32
 
 const WEIGHTS_URL = '/pose_model/weights.json'
 
@@ -28,6 +38,26 @@ const WEIGHTS_URL = '/pose_model/weights.json'
 const MODEL_CLASS_TO_ID: Record<string, PoseClassId> = Object.fromEntries(
   POSE_CLASSES.map((id) => [POSE_META[id].modelClass, id])
 )
+
+type Pt3D = { x: number; y: number; z: number }
+
+function dist3D(a: Pt3D, b: Pt3D): number {
+  const dx = a.x - b.x
+  const dy = a.y - b.y
+  const dz = a.z - b.z
+  return Math.sqrt(dx * dx + dy * dy + dz * dz)
+}
+
+function angle3D(a: Pt3D, b: Pt3D, c: Pt3D): number {
+  const bax = a.x - b.x, bay = a.y - b.y, baz = a.z - b.z
+  const bcx = c.x - b.x, bcy = c.y - b.y, bcz = c.z - b.z
+  const magBA = Math.sqrt(bax * bax + bay * bay + baz * baz)
+  const magBC = Math.sqrt(bcx * bcx + bcy * bcy + bcz * bcz)
+  if (magBA < 1e-6 || magBC < 1e-6) return 0.5
+  const dot = (bax * bcx + bay * bcy + baz * bcz) / (magBA * magBC)
+  const clamped = Math.max(-1, Math.min(1, dot))
+  return Math.acos(clamped) / Math.PI
+}
 
 // ── types matching the JSON export ───────────────────────────────────────────
 type BnLayer = {
@@ -53,9 +83,9 @@ type WeightsJson = {
   layers: LayerSpec[]
 }
 
-// ── feature extraction ────────────────────────────────────────────────────────
+// ── feature extraction (158-dim Kinematic Feature Vector) ─────────────────────
 function buildFeatureVector(landmarks: Landmark[]): Float32Array {
-  const out = new Float32Array(132)
+  const out = new Float32Array(158)
   if (landmarks.length < 33) return out
 
   const lhx = landmarks[LEFT_HIP].x,       lhy = landmarks[LEFT_HIP].y,       lhz = landmarks[LEFT_HIP].z ?? 0
@@ -69,14 +99,68 @@ function buildFeatureVector(landmarks: Landmark[]): Float32Array {
   const dx = shX - lhx, dy = shY - lhy, dz = shZ - lhz
   const scale = Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz), 1e-6)
 
+  const pts: Pt3D[] = new Array(33)
+
   for (let i = 0; i < 33; i++) {
     const lm   = landmarks[i]
     const base = i * 4
-    out[base]     = ((lm.x ?? 0) - hipX) / scale
-    out[base + 1] = ((lm.y ?? 0) - hipY) / scale
-    out[base + 2] = ((lm.z ?? 0) - hipZ) / scale
+    const nx   = ((lm.x ?? 0) - hipX) / scale
+    const ny   = ((lm.y ?? 0) - hipY) / scale
+    const nz   = ((lm.z ?? 0) - hipZ) / scale
+    out[base]     = nx
+    out[base + 1] = ny
+    out[base + 2] = nz
     out[base + 3] = lm.visibility ?? 1
+    pts[i] = { x: nx, y: ny, z: nz }
   }
+
+  // 16 Key Anatomical 3D Joint Angles (normalized 0 to 1)
+  out[132] = angle3D(pts[LEFT_SHOULDER], pts[LEFT_ELBOW], pts[LEFT_WRIST])       // Left Elbow
+  out[133] = angle3D(pts[RIGHT_SHOULDER], pts[RIGHT_ELBOW], pts[RIGHT_WRIST])    // Right Elbow
+  out[134] = angle3D(pts[LEFT_ELBOW], pts[LEFT_SHOULDER], pts[LEFT_HIP])        // Left Shoulder
+  out[135] = angle3D(pts[RIGHT_ELBOW], pts[RIGHT_SHOULDER], pts[RIGHT_HIP])     // Right Shoulder
+  out[136] = angle3D(pts[LEFT_SHOULDER], pts[LEFT_HIP], pts[LEFT_KNEE])         // Left Hip
+  out[137] = angle3D(pts[RIGHT_SHOULDER], pts[RIGHT_HIP], pts[RIGHT_KNEE])       // Right Hip
+  out[138] = angle3D(pts[LEFT_HIP], pts[LEFT_KNEE], pts[LEFT_ANKLE])            // Left Knee
+  out[139] = angle3D(pts[RIGHT_HIP], pts[RIGHT_KNEE], pts[RIGHT_ANKLE])          // Right Knee
+  out[140] = angle3D(pts[LEFT_KNEE], pts[LEFT_ANKLE], pts[LEFT_FOOT_INDEX])     // Left Ankle
+  out[141] = angle3D(pts[RIGHT_KNEE], pts[RIGHT_ANKLE], pts[RIGHT_FOOT_INDEX])  // Right Ankle
+  out[142] = angle3D(pts[RIGHT_SHOULDER], pts[LEFT_SHOULDER], pts[LEFT_ELBOW]) // Left Arm Across
+  out[143] = angle3D(pts[LEFT_SHOULDER], pts[RIGHT_SHOULDER], pts[RIGHT_ELBOW])// Right Arm Across
+  out[144] = angle3D(pts[RIGHT_HIP], pts[LEFT_HIP], pts[LEFT_KNEE])             // Left Leg Open
+  out[145] = angle3D(pts[LEFT_HIP], pts[RIGHT_HIP], pts[RIGHT_KNEE])            // Right Leg Open
+
+  const shoC = {
+    x: (pts[LEFT_SHOULDER].x + pts[RIGHT_SHOULDER].x) / 2,
+    y: (pts[LEFT_SHOULDER].y + pts[RIGHT_SHOULDER].y) / 2,
+    z: (pts[LEFT_SHOULDER].z + pts[RIGHT_SHOULDER].z) / 2
+  }
+  const hipC = {
+    x: (pts[LEFT_HIP].x + pts[RIGHT_HIP].x) / 2,
+    y: (pts[LEFT_HIP].y + pts[RIGHT_HIP].y) / 2,
+    z: (pts[LEFT_HIP].z + pts[RIGHT_HIP].z) / 2
+  }
+  
+  out[146] = angle3D(shoC, hipC, { x: hipC.x, y: hipC.y - 1.0, z: hipC.z })     // Torso vertical tilt
+  out[147] = angle3D(pts[RIGHT_HIP], pts[LEFT_HIP], { x: pts[LEFT_HIP].x + 1.0, y: pts[LEFT_HIP].y, z: pts[LEFT_HIP].z }) // Pelvis horizontal tilt
+
+  // 10 Scale-Invariant Distance Ratios
+  const shoW = Math.max(dist3D(pts[LEFT_SHOULDER], pts[RIGHT_SHOULDER]), 0.05)
+  const hipW = Math.max(dist3D(pts[LEFT_HIP], pts[RIGHT_HIP]), 0.05)
+
+  out[148] = dist3D(pts[LEFT_WRIST], pts[RIGHT_WRIST]) / shoW                   // Hands separation
+  out[149] = dist3D(pts[LEFT_ANKLE], pts[RIGHT_ANKLE]) / hipW                   // Feet stance width
+  out[150] = dist3D(pts[LEFT_KNEE], pts[RIGHT_KNEE]) / hipW                     // Knees stance width
+  out[151] = dist3D(pts[LEFT_WRIST], pts[LEFT_SHOULDER])                        // Left arm span
+  out[152] = dist3D(pts[RIGHT_WRIST], pts[RIGHT_SHOULDER])                      // Right arm span
+  out[153] = dist3D(pts[LEFT_WRIST], pts[LEFT_HIP])                             // Left hand to hip
+  out[154] = dist3D(pts[RIGHT_WRIST], pts[RIGHT_HIP])                            // Right hand to hip
+  out[155] = dist3D(pts[LEFT_ANKLE], pts[LEFT_HIP])                             // Left leg extension
+  out[156] = dist3D(pts[RIGHT_ANKLE], pts[RIGHT_HIP])                           // Right leg extension
+  
+  const ankleCY = (pts[LEFT_ANKLE].y + pts[RIGHT_ANKLE].y) / 2
+  out[157] = hipC.y - ankleCY                                                   // Hip relative vertical elevation
+
   return out
 }
 
@@ -184,7 +268,7 @@ export class MlPoseClassifier {
 
     return {
       scores,
-      label:      bestProb >= 0.40 ? best : null,
+      label:      bestProb >= 0.22 ? best : null,
       confidence: bestProb,
     }
   }

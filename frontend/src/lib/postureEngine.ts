@@ -88,6 +88,7 @@ export interface JointEvaluation {
   score: number // 0 to 1
   cueEn: string
   cueMr: string
+  weight: number
 }
 
 export interface PostureEvaluationResult {
@@ -96,6 +97,7 @@ export interface PostureEvaluationResult {
   isMatched: boolean
   status: 'good' | 'okay' | 'off'
   faults: DetailedCue[]
+  warnings: DetailedCue[]
   jointEvaluations: JointEvaluation[]
   primaryCueEn: string
   primaryCueMr: string
@@ -132,6 +134,7 @@ export function evaluatePoseAlignment(
     isMatched: false,
     status: 'off',
     faults: [],
+    warnings: [],
     jointEvaluations: [],
     primaryCueEn: 'Step clearly into camera view',
     primaryCueMr: 'कॅमेऱ्यासमोर स्पष्ट उभे रहा',
@@ -154,7 +157,7 @@ export function evaluatePoseAlignment(
   const rightKneeAngle = calculateJointAngle(lms[LM.RIGHT_HIP], lms[LM.RIGHT_KNEE], lms[LM.RIGHT_ANKLE])
   const torsoTilt = calculateTorsoTilt(lms[LM.LEFT_SHOULDER], lms[LM.RIGHT_SHOULDER], lms[LM.LEFT_HIP], lms[LM.RIGHT_HIP])
 
-  // Helper to grade an angle
+  // Helper to grade an angle with biomechanically grounded tolerance bands
   const evaluateRule = (
     id: string,
     nameEn: string,
@@ -168,7 +171,7 @@ export function evaluatePoseAlignment(
     lowCueMr: string,
     highCueEn: string,
     highCueMr: string,
-    _weight = 1.0,
+    weight = 1.0,
   ) => {
     if (angle == null) return
     let dev = 0
@@ -185,9 +188,27 @@ export function evaluatePoseAlignment(
       cueMr = highCueMr
     }
 
-    const maxDev = 45.0
-    const score = Math.max(0, 1.0 - dev / maxDev)
-    const status: 'good' | 'warning' | 'fault' = dev <= 6 ? 'good' : dev <= 16 ? 'warning' : 'fault'
+    // Biomechanical tolerance & graceful degradation curve:
+    // dev <= 8°: within natural human anatomical variance & 2D perspective (0.95 - 1.0)
+    // 8° < dev <= 20°: minor refinement zone (0.82 - 0.94)
+    // 20° < dev <= 45°: true joint misalignment (0.45 - 0.80)
+    // dev > 45°: severe misalignment (< 0.45)
+    let score: number
+    let status: 'good' | 'warning' | 'fault'
+
+    if (dev <= 8) {
+      score = 0.95 + 0.05 * (1.0 - dev / 8.0)
+      status = 'good'
+    } else if (dev <= 20) {
+      score = 0.82 + 0.12 * ((20.0 - dev) / 12.0)
+      status = 'warning'
+    } else if (dev <= 45) {
+      score = 0.45 + 0.35 * ((45.0 - dev) / 25.0)
+      status = 'fault'
+    } else {
+      score = Math.max(0.15, 0.45 - ((dev - 45.0) / 45.0) * 0.30)
+      status = 'fault'
+    }
 
     evals.push({
       id,
@@ -203,6 +224,7 @@ export function evaluatePoseAlignment(
       score,
       cueEn,
       cueMr,
+      weight,
     })
   }
 
@@ -633,50 +655,84 @@ export function evaluatePoseAlignment(
     // ── Compute Composite Scores ───────────────────────────────────────────────
   if (evals.length === 0) return emptyResult
 
-  const totalScoreSum = evals.reduce((sum, e) => sum + e.score, 0)
-  const geomAccuracy = Math.round((totalScoreSum / evals.length) * 100)
+  // 1. Biomechanical Weighted Geometry Accuracy
+  const totalWeight = evals.reduce((sum, e) => sum + e.weight, 0)
+  const weightedScoreSum = evals.reduce((sum, e) => sum + e.score * e.weight, 0)
+  const geomAccuracy = Math.round((weightedScoreSum / Math.max(0.001, totalWeight)) * 100)
 
-  // Sub-scores
+  // Sub-scores (Arms, Core, Legs) with joint weights
   const armEvals = evals.filter((e) => e.id.toLowerCase().includes('elbow') || e.id.toLowerCase().includes('shoulder'))
   const coreEvals = evals.filter((e) => e.id.toLowerCase().includes('hip') || e.id.toLowerCase().includes('tilt'))
   const legEvals = evals.filter((e) => e.id.toLowerCase().includes('knee'))
 
-  const avgSub = (list: JointEvaluation[]) =>
-    list.length > 0 ? Math.round((list.reduce((s, e) => s + e.score, 0) / list.length) * 100) : geomAccuracy
+  const avgSub = (list: JointEvaluation[]) => {
+    if (list.length === 0) return geomAccuracy
+    const wSum = list.reduce((s, e) => s + e.score * e.weight, 0)
+    const tW = list.reduce((s, e) => s + e.weight, 0)
+    return Math.round((wSum / Math.max(0.001, tW)) * 100)
+  }
 
   const armsScore = avgSub(armEvals)
   const coreScore = avgSub(coreEvals)
   const legsScore = avgSub(legEvals)
 
-  // Blend with holistic ML classification probability (75% geometric angles + 25% ML model)
-  const mlScore = Math.round(Math.max(0, Math.min(100, mlConfidence * 100)))
-  const finalAccuracy = Math.round(geomAccuracy * 0.75 + mlScore * 0.25)
+  // 2. Calibrate ML Classification Probability for 9-class model (uniform random = 0.111):
+  // 0.70+ -> 94% - 100%
+  // 0.40 - 0.70 -> 82% - 94%
+  // 0.20 - 0.40 -> 65% - 82%
+  // < 0.20 -> 20% - 65%
+  let calibratedMlScore: number
+  if (mlConfidence >= 0.70) {
+    calibratedMlScore = 94 + Math.min(6, ((mlConfidence - 0.70) / 0.30) * 6)
+  } else if (mlConfidence >= 0.40) {
+    calibratedMlScore = 82 + ((mlConfidence - 0.40) / 0.30) * 12
+  } else if (mlConfidence >= 0.20) {
+    calibratedMlScore = 65 + ((mlConfidence - 0.20) / 0.20) * 17
+  } else {
+    calibratedMlScore = Math.max(20, Math.round(mlConfidence * 325))
+  }
 
-  // Collect faults (deviations > 15°)
+  // 3. Composite Final Accuracy: 70% Biomechanical Geometry + 30% Holistically Calibrated ML
+  const finalAccuracy = Math.round(geomAccuracy * 0.70 + calibratedMlScore * 0.30)
+
+  // Collect faults (dev > 20°) and warnings (8° < dev <= 20°)
   const faultEvals = evals.filter((e) => e.status === 'fault').sort((a, b) => b.deviationDeg - a.deviationDeg)
+  const warningEvals = evals.filter((e) => e.status === 'warning').sort((a, b) => b.deviationDeg - a.deviationDeg)
 
   const detailedFaults: DetailedCue[] = faultEvals.map((e) => ({
     id: e.id,
     jointNameEn: e.nameEn,
     jointNameMr: e.nameMr,
-    en: e.cueEn,
-    mr: e.cueMr,
+    en: `${e.cueEn} (adjust ±${e.deviationDeg}°)`,
+    mr: `${e.cueMr} (±${e.deviationDeg}° दुरुस्त करा)`,
   }))
 
-  const isMatched = finalAccuracy >= 74 && faultEvals.length === 0
-  const status: 'good' | 'okay' | 'off' = isMatched ? 'good' : finalAccuracy >= 52 ? 'okay' : 'off'
+  const detailedWarnings: DetailedCue[] = warningEvals.map((e) => ({
+    id: e.id,
+    jointNameEn: e.nameEn,
+    jointNameMr: e.nameMr,
+    en: `${e.cueEn} (refine ±${e.deviationDeg}°)`,
+    mr: `${e.cueMr} (±${e.deviationDeg}° परिपूर्ण करा)`,
+  }))
 
-  // Primary directional cue
+  const isMatched = finalAccuracy >= 75 && faultEvals.length === 0
+  const status: 'good' | 'okay' | 'off' = isMatched ? 'good' : finalAccuracy >= 55 ? 'okay' : 'off'
+
+  // Primary directional cue: specific, actionable instruction with degrees in English & Marathi
   let primaryCueEn = 'Form matches target posture — hold steady with calm breath!'
   let primaryCueMr = 'मुद्रा योग्य जुळली आहे — शांत श्वासासह स्थिर रहा!'
 
   if (faultEvals.length > 0) {
     const top = faultEvals[0]
-    primaryCueEn = `${top.nameEn}: ${top.cueEn} (±${top.deviationDeg}°)`
-    primaryCueMr = `${top.nameMr}: ${top.cueMr} (±${top.deviationDeg}°)`
+    primaryCueEn = `${top.nameEn}: ${top.cueEn} (adjust ±${top.deviationDeg}°)`
+    primaryCueMr = `${top.nameMr}: ${top.cueMr} (±${top.deviationDeg}° दुरुस्त करा)`
+  } else if (warningEvals.length > 0) {
+    const topWarn = warningEvals[0]
+    primaryCueEn = `${topWarn.nameEn}: ${topWarn.cueEn} (refine ±${topWarn.deviationDeg}°)`
+    primaryCueMr = `${topWarn.nameMr}: ${topWarn.cueMr} (±${topWarn.deviationDeg}° परिपूर्ण करा)`
   } else if (!isMatched) {
-    primaryCueEn = 'Align body closer to target posture to lock form'
-    primaryCueMr = 'आसन निश्चित करण्यासाठी मुद्रा अधिक अचूक करा'
+    primaryCueEn = 'Deepen into pose alignment to lock perfect form'
+    primaryCueMr = 'आसन निश्चित करण्यासाठी मुद्रा आणखी परिपूर्ण करा'
   }
 
   return {
@@ -685,6 +741,7 @@ export function evaluatePoseAlignment(
     isMatched,
     status,
     faults: detailedFaults,
+    warnings: detailedWarnings,
     jointEvaluations: evals,
     primaryCueEn,
     primaryCueMr,

@@ -61,7 +61,7 @@ const NAV_ITEMS: NavItemDef[] = [
 export default function App() {
   const [activeTab, setActiveTab]       = useState<NavTab>('home')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [targetId, setTargetId]         = useState<PoseClassId | null>('downdog')
+  const [targetId, setTargetId]         = useState<PoseClassId | 'auto' | null>('auto')
 
   const session           = usePoseClassifier(targetId)
   const videoContainerRef = useRef<HTMLDivElement>(null)
@@ -83,11 +83,12 @@ export default function App() {
   const [activeSummary, setActiveSummary]     = useState<SessionSummaryData | null>(null)
   const [newestSessionId, setNewestSessionId] = useState<string | null>(null)
 
-  const tracking   = session.issue === 'tracking'
-  const matched    = tracking && session.guidance.matched
-  const isSettling = tracking && session.guidance.isSettling
-  const guideId    = targetId ?? session.label
-  const guide      = guideId ? POSE_META[guideId] : null
+  const tracking     = session.issue === 'tracking'
+  const matched      = tracking && session.guidance.matched
+  const isSettling   = tracking && session.guidance.isSettling
+  const isAutoDetect = !targetId || targetId === 'auto'
+  const guideId      = (!isAutoDetect ? targetId : (session.label ?? (session.postureEvaluation?.poseId ?? 'downdog'))) as PoseClassId
+  const guide        = guideId ? POSE_META[guideId] : null
 
   const tracker = useSessionTracker({
     isRunning:       session.running,
@@ -211,7 +212,8 @@ export default function App() {
         g.activeTab !== 'camera' ||
         !g.tracking ||
         g.countdownActive ||
-        g.isSettling
+        g.isSettling ||
+        g.matched   // silence when pose is correctly held
       ) {
         return
       }
@@ -236,19 +238,48 @@ export default function App() {
     }
   }, [voiceMode, session.running, activeTab])
 
+  const [pendingSession, setPendingSession] = useState<SessionSummaryData | null>(null)
+  const [isSummarySaved, setIsSummarySaved] = useState<boolean>(false)
+
   // ── session callbacks ─────────────────────────────────────────────────────
+  // Stop Session — ends current practice session and presents results without auto-saving
   const handleStopSession = useCallback(() => {
     voiceCoach.stopSession()
     voiceCoach.cancel()
     const summary = tracker.createSessionSummary(guideId ?? 'downdog')
     session.stop()
     if (summary) {
-      historyStorage.saveSession(summary)
-      setSessions(historyStorage.getStoredSessions())
-      setNewestSessionId(summary.id)
+      setPendingSession(summary)
       setActiveSummary(summary)
+      setIsSummarySaved(false)
     }
   }, [session, tracker, guideId])
+
+  // Save Session — explicitly saves the completed session and its actual analysis results
+  const handleSaveSession = useCallback((summaryToSave?: SessionSummaryData) => {
+    let target = summaryToSave ?? pendingSession ?? activeSummary
+    if (!target && session.running) {
+      voiceCoach.stopSession()
+      voiceCoach.cancel()
+      target = tracker.createSessionSummary(guideId ?? 'downdog')
+      session.stop()
+    }
+    if (!target) return
+
+    historyStorage.saveSession(target)
+    setSessions(historyStorage.getStoredSessions())
+    setNewestSessionId(target.id)
+    setActiveSummary(target)
+    setPendingSession(null)
+    setIsSummarySaved(true)
+  }, [pendingSession, activeSummary, session, tracker, guideId])
+
+  // Discard pending session without saving
+  const handleDiscardSession = useCallback(() => {
+    setPendingSession(null)
+    setActiveSummary(null)
+    setIsSummarySaved(false)
+  }, [])
 
   const handleStartSession = useCallback((poseId?: PoseClassId) => {
     if (poseId) {
@@ -344,17 +375,45 @@ export default function App() {
             <div className="flex items-center gap-2 sm:gap-3">
               {/* Running Session Live Indicator */}
               {session.running ? (
-                <div className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-950/50 px-3 py-1 text-xs font-mono font-medium text-rose-300">
+                <div className="flex items-center gap-2 rounded-xl border border-[#363739] bg-[#111214] px-3 py-1 text-xs font-mono font-medium">
                   <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
-                  <span>
+                  <span className="text-rose-300">
                     {Math.floor(tracker.elapsedSec / 60)}:{String(tracker.elapsedSec % 60).padStart(2, '0')}
                   </span>
                   <button
                     type="button"
                     onClick={handleStopSession}
-                    className="ml-1 rounded bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-rose-700 transition-colors"
+                    className="rounded bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 transition-colors"
+                    title="Stop practice session"
                   >
-                    Stop &amp; Save
+                    Stop Session
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveSession()}
+                    className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 transition-colors"
+                    title="Save practice session to Progress Reports"
+                  >
+                    Save Session
+                  </button>
+                </div>
+              ) : pendingSession ? (
+                /* Pending unsaved session — show Save / Discard */
+                <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-950/50 px-3 py-1.5 text-xs font-mono font-medium text-amber-300">
+                  <span className="text-[10px]">Session ready to save</span>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveSession()}
+                    className="rounded bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-emerald-700 transition-colors"
+                  >
+                    Save Session
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDiscardSession}
+                    className="rounded border border-[#363739] bg-[#111214] px-2 py-0.5 text-[10px] font-bold text-[#9c9c9d] hover:text-white transition-colors"
+                  >
+                    Discard
                   </button>
                 </div>
               ) : (
@@ -455,27 +514,61 @@ export default function App() {
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-mono text-[#ff6363]">TARGET:</span>
                     <select
-                      value={guideId ?? 'downdog'}
+                      value={targetId ?? 'auto'}
                       onChange={(e) => {
                         voiceCoach.cancel()
-                        setTargetId(e.target.value as PoseClassId)
+                        const val = e.target.value
+                        setTargetId(val === 'auto' ? 'auto' : (val as PoseClassId))
                       }}
                       className="rounded-lg border border-[#363739] bg-[#111214] px-3 py-1.5 text-xs font-semibold text-white focus:outline-none focus:border-[#ff6363] key-shadow-subtle"
                     >
-                      {POSE_CLASSES.map((id) => (
-                        <option key={id} value={id}>
-                          {POSE_META[id].name} ({POSE_META[id].sanskrit})
-                        </option>
-                      ))}
+                      <option value="auto">✨ Auto-Detect Pose (AI)</option>
+                      <optgroup label="Standing Poses">
+                        {STANDING_POSES.map((id) => (
+                          <option key={id} value={id}>
+                            {POSE_META[id].name} ({POSE_META[id].sanskrit})
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Sitting Poses">
+                        {SITTING_POSES.map((id) => (
+                          <option key={id} value={id}>
+                            {POSE_META[id].name} ({POSE_META[id].sanskrit})
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Floor Poses">
+                        {FLOOR_POSES.map((id) => (
+                          <option key={id} value={id}>
+                            {POSE_META[id].name} ({POSE_META[id].sanskrit})
+                          </option>
+                        ))}
+                      </optgroup>
                     </select>
                   </div>
 
-                  {/* Predicted Pose Label Pill */}
-                  {tracking && predictedName && predictedName !== guide?.name && (
-                    <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-violet-500/40 bg-violet-950/60 px-3 py-1 text-[10px] font-mono text-violet-300">
-                      <span>Detected:</span>
-                      <strong className="text-white">{predictedName}</strong>
-                    </span>
+                  {/* Predicted Pose Pill / Auto-Detect Indicator */}
+                  {tracking && predictedName && (
+                    isAutoDetect ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/50 bg-teal-950/70 px-3 py-1 text-[11px] font-mono text-teal-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-teal-400 animate-pulse" />
+                        <span>AI Identified:</span>
+                        <strong className="text-white font-bold">{predictedName}</strong>
+                      </span>
+                    ) : predictedName !== guide?.name ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          voiceCoach.cancel()
+                          if (session.label) setTargetId(session.label)
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/50 bg-violet-950/70 px-2.5 py-1 text-[10px] font-mono text-violet-300 hover:bg-violet-900 transition-colors"
+                        title="Click to switch target to detected pose"
+                      >
+                        <span>Detected: <strong className="text-white underline">{predictedName}</strong></span>
+                        <span className="text-[9px] bg-violet-800/80 text-violet-200 px-1.5 py-0.5 rounded font-sans">Switch</span>
+                      </button>
+                    ) : null
                   )}
                 </div>
 
@@ -564,18 +657,52 @@ export default function App() {
                     </button>
                   )}
 
-                  {/* Start / Stop Camera Action Button */}
-                  <button
-                    type="button"
-                    onClick={() => session.running ? handleStopSession() : void session.start()}
-                    className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-all key-shadow ${
-                      session.running
-                        ? 'bg-rose-600 text-white hover:bg-rose-700'
-                        : 'bg-[#e6e6e6] text-[#1b1c1e] hover:bg-white'
-                    }`}
-                  >
-                    {session.running ? 'Stop & Save' : 'Start Camera'}
-                  </button>
+                  {/* Stop Session / Save Session — two independent actions */}
+                  {session.running ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleStopSession}
+                        className="rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all key-shadow bg-rose-600 text-white hover:bg-rose-700"
+                        title="Stop practice session"
+                      >
+                        Stop Session
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveSession()}
+                        className="rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all key-shadow bg-emerald-600 text-white hover:bg-emerald-700"
+                        title="Save session to Progress Reports"
+                      >
+                        Save Session
+                      </button>
+                    </div>
+                  ) : pendingSession ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveSession()}
+                        className="rounded-lg px-4 py-1.5 text-xs font-bold transition-all key-shadow bg-emerald-600 text-white hover:bg-emerald-700"
+                      >
+                        Save Session
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDiscardSession}
+                        className="rounded-lg border border-[#363739] bg-[#111214] px-3 py-1.5 text-xs font-bold text-[#9c9c9d] hover:text-white transition-colors"
+                      >
+                        Discard
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void session.start()}
+                      className="rounded-lg px-4 py-1.5 text-xs font-bold transition-all key-shadow bg-[#e6e6e6] text-[#1b1c1e] hover:bg-white"
+                    >
+                      Start Camera
+                    </button>
+                  )}
 
                   {/* Fullscreen Button */}
                   <button
@@ -688,13 +815,13 @@ export default function App() {
                   <div className="mt-4 flex flex-col items-center gap-1.5 text-center px-4">
                     <div className="inline-flex items-center gap-2 rounded-full border border-sky-500/40 bg-sky-950/80 px-3.5 py-1 text-xs font-mono font-bold text-sky-300 shadow-lg">
                       <span className="h-2 w-2 rounded-full bg-sky-400 animate-pulse" />
-                      <span>INITIAL BODY POSTURE SCAN</span>
+                      <span>CALIBRATING POSE ALIGNMENT</span>
                     </div>
                     <p className="max-w-xs text-xs text-stone-300 drop-shadow">
-                      Stand in position. AI is scanning your body landmarks and joint alignment...
+                      Hold steady. AI is calibrating your body landmarks and joint alignment...
                     </p>
                     <span className="rounded-md border border-white/10 bg-black/60 px-2 py-0.5 text-[10px] font-mono text-[#9c9c9d]">
-                      No score or match evaluated during initial 5s
+                      Continuous real-time tracking locks in 2s
                     </span>
                   </div>
                 </div>
@@ -835,10 +962,10 @@ export default function App() {
                   ) : session.countdownActive ? (
                     <div>
                       <p className="text-sm font-semibold text-sky-300">
-                        ⏳ Initial 5-second body scan in progress… ({session.countdownRemainingSec}s remaining)
+                        ⏳ AI Pose Identification & Biomechanical Calibration… ({session.countdownRemainingSec}s)
                       </p>
                       <p className="text-xs text-sky-400/80 mt-0.5">
-                        कॅमेऱ्यासमोर स्थिर उभे राहा. सुरुवातीचे ५ सेकंद शरीराची स्थिती स्कॅन होत आहे.
+                        कॅमेऱ्यासमोर स्थिर रहा. आसन ओळख आणि शरीराची स्थिती स्कॅन होत आहे.
                       </p>
                     </div>
                   ) : matched ? (
@@ -889,6 +1016,7 @@ export default function App() {
               </div>
 
             </div>
+
           </div>
         )}
 
@@ -1137,9 +1265,15 @@ export default function App() {
       {activeSummary && (
         <SessionSummaryModal
           session={activeSummary}
-          onClose={() => setActiveSummary(null)}
+          isSaved={isSummarySaved || sessions.some((s) => s.id === activeSummary.id)}
+          onSave={() => handleSaveSession(activeSummary)}
+          onClose={() => {
+            setActiveSummary(null)
+            setIsSummarySaved(false)
+          }}
           onViewHistory={() => {
             setActiveSummary(null)
+            setIsSummarySaved(false)
             setActiveTab('history')
           }}
         />

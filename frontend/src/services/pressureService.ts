@@ -1,5 +1,7 @@
 // ─── Pressure Service ─────────────────────────────────────────────────────
 // Subscribes to the Firebase Realtime Database path /pressure.
+// Waits for anonymous auth sign-in before attaching the listener so that
+// the "auth != null" security rule is satisfied.
 //
 // Expected ESP data shape in Firebase:
 //
@@ -15,7 +17,8 @@
 //       fsr2: <number 0-1023>
 
 import { ref, onValue, off, type DatabaseReference } from 'firebase/database'
-import { db } from '../lib/firebase'
+import { onAuthStateChanged } from 'firebase/auth'
+import { db, auth } from '../lib/firebase'
 
 export interface RegionData {
   fsr1: number   // raw ADC value 0–1023
@@ -51,47 +54,55 @@ function parseRegion(raw: unknown): RegionData {
 
 /**
  * Subscribe to live pressure data from Firebase.
+ * Waits for anonymous auth before attaching the realtime listener.
  * Returns an unsubscribe function — call it on component unmount.
- *
- * @param callback  Called every time new data arrives
- * @param onError   Called when the DB read fails (e.g. no config / offline)
  */
 export function subscribePressure(
   callback: (snapshot: PressureSnapshot) => void,
   onError?: (err: Error) => void,
 ): () => void {
   let dbRef: DatabaseReference | null = null
+  let unsubDb: (() => void) | null = null
 
-  try {
-    dbRef = ref(db, 'pressure')
+  // Wait for auth state — anonymous sign-in must complete first
+  const unsubAuth = onAuthStateChanged(auth, (user) => {
+    if (!user) return   // not signed in yet — wait for the next callback
 
-    onValue(
-      dbRef,
-      (snap) => {
-        const val = snap.val() as Record<string, unknown> | null
+    // Auth ready — now safe to attach the database listener
+    try {
+      dbRef = ref(db, 'pressure')
 
-        if (!val) {
-          callback({ ...DEFAULT_SNAPSHOT, updatedAt: Date.now() })
-          return
-        }
+      onValue(
+        dbRef,
+        (snap) => {
+          const val = snap.val() as Record<string, unknown> | null
 
-        callback({
-          front:  parseRegion(val['front']),
-          middle: parseRegion(val['middle']),
-          back:   parseRegion(val['back']),
-          updatedAt: Date.now(),
-        })
-      },
-      (err) => {
-        onError?.(err)
-      },
-    )
-  } catch (err) {
-    onError?.(err instanceof Error ? err : new Error(String(err)))
-  }
+          if (!val) {
+            callback({ ...DEFAULT_SNAPSHOT, updatedAt: Date.now() })
+            return
+          }
 
-  // Return unsubscribe
+          callback({
+            front:  parseRegion(val['front']),
+            middle: parseRegion(val['middle']),
+            back:   parseRegion(val['back']),
+            updatedAt: Date.now(),
+          })
+        },
+        (err) => {
+          onError?.(err)
+        },
+      )
+
+      unsubDb = () => { if (dbRef) off(dbRef) }
+    } catch (err) {
+      onError?.(err instanceof Error ? err : new Error(String(err)))
+    }
+  })
+
+  // Return combined unsubscribe
   return () => {
-    if (dbRef) off(dbRef)
+    unsubAuth()
+    unsubDb?.()
   }
 }

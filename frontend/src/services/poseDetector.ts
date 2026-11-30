@@ -22,9 +22,9 @@ export class PoseDetector {
     const options = {
       runningMode: 'VIDEO' as const,
       numPoses: 1,
-      minPoseDetectionConfidence: 0.5,
-      minPosePresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5,
+      minPoseDetectionConfidence: 0.35,
+      minPosePresenceConfidence: 0.35,
+      minTrackingConfidence: 0.35,
     }
     try {
       this.landmarker = await PoseLandmarker.createFromOptions(vision, {

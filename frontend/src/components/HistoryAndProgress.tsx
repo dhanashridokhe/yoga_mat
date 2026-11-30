@@ -61,32 +61,15 @@ export function HistoryAndProgress({
   const [showClearConfirm, setShowClearConfirm] = useState(false)
   const [poseFilter, setPoseFilter] = useState<string>('all')
 
-  // Aggregations
+  // Aggregations from genuine stored sessions
   const comparison = useMemo(() => historyStorage.getPerformanceComparison(sessions), [sessions])
   const trends     = useMemo(() => historyStorage.getImprovementTrends(sessions), [sessions])
 
-  // Filtered session list for the table
+  // Filtered session list for the table and chart
   const filteredSessions = useMemo(
     () => (poseFilter === 'all' ? sessions : sessions.filter((s) => s.poseId === poseFilter)),
     [sessions, poseFilter],
   )
-
-  // Chart data: take the 10 most recent sessions (from filtered list if set, or all),
-  // and reverse so chronological timeline flows left-to-right (oldest -> newest).
-  const chartData = useMemo(() => {
-    const list = poseFilter === 'all' ? sessions : filteredSessions
-    const slice = list.slice(0, 10).reverse()
-    return slice.map((s, idx) => {
-      const poseName = s.poseName || POSE_META[s.poseId as PoseClassId]?.name || s.poseId
-      return {
-        label: `#${idx + 1} ${poseName.slice(0, 10)}`,
-        sublabel: new Date(s.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' }),
-        cameraAccuracy: Number(s.cameraAccuracy) || 0,
-        matBalance: Number(s.matBalanceScore) || 0,
-        combinedScore: Number(s.combinedScore) || 0,
-      }
-    })
-  }, [sessions, filteredSessions, poseFilter])
 
   // Export report as JSON download
   const handleExportJSON = () => {
@@ -112,10 +95,10 @@ export function HistoryAndProgress({
             Longitudinal Telemetry
           </span>
           <h3 className="mt-2 text-2xl font-semibold text-white tracking-tight">
-            No Practice Sessions Recorded Yet
+            No Saved Practice Sessions Yet
           </h3>
           <p className="mt-3 max-w-lg text-sm text-[#9c9c9d] leading-relaxed">
-            अद्याप कोणताही सराव इतिहास नाही. Start your first session in the <strong className="text-white">Live Yoga Coach</strong>! The vision engine will track your 33 skeleton joints, calculate smart mat weight equilibrium, and automatically record your biomechanical progress here.
+            अद्याप कोणताही सेव्ह केलेला सराव इतिहास नाही. Start a practice in the <strong className="text-white">Live Yoga Coach</strong>, refine your postures, and click <strong className="text-emerald-400">Save Session</strong> to record your genuine biomechanical progress here.
           </p>
           <button
             type="button"
@@ -129,28 +112,6 @@ export function HistoryAndProgress({
       </div>
     )
   }
-
-  // ── Trend label helper ────────────────────────────────────────────────────
-  const trendDisplay = (() => {
-    if (trends.totalSessions === 1) {
-      return { label: 'First Session', colour: 'text-white', sub: 'Baseline Established' }
-    }
-    if (trends.overallTrendPct > 0) {
-      return {
-        label: `+${trends.overallTrendPct}%`,
-        colour: 'text-emerald-400',
-        sub: 'Historical Momentum',
-      }
-    }
-    if (trends.overallTrendPct < 0) {
-      return {
-        label: `${trends.overallTrendPct}%`,
-        colour: 'text-rose-400',
-        sub: 'Historical Momentum',
-      }
-    }
-    return { label: '0%', colour: 'text-[#9c9c9d]', sub: 'Steady Balance' }
-  })()
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -166,7 +127,7 @@ export function HistoryAndProgress({
             Progress Reports &amp; History
           </h2>
           <p className="mt-1 text-sm text-[#9c9c9d]">
-            Detailed longitudinal performance metrics, joint angle deviation analytics, and archived session logs.
+            Session-wise posture accuracy progress, biomechanical strengths, and joint calibration history.
           </p>
         </div>
 
@@ -190,64 +151,64 @@ export function HistoryAndProgress({
         </div>
       </div>
 
-      {/* ── Overview Stat Badges ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      {/* ── Overview Stat Badges — 3 cards, no combined score ─────────── */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-[#363739] bg-[#07080a] p-5 key-shadow">
           <p className="text-[11px] font-mono tracking-wider text-[#9c9c9d] uppercase">
-            Total Sessions / एकूण सत्रे
+            Saved Sessions
           </p>
           <p className="mt-2 text-3xl font-bold text-white tabular-nums">
             {trends.totalSessions}
           </p>
-          <p className="mt-1 text-xs text-[#6a6b6c]">Completed practices</p>
+          <p className="mt-1 text-xs text-[#6a6b6c]">Total practice records</p>
         </div>
 
         <div className="rounded-2xl border border-[#363739] bg-[#07080a] p-5 key-shadow">
           <p className="text-[11px] font-mono tracking-wider text-[#9c9c9d] uppercase">
-            Total Practice / एकूण वेळ
+            Total Practice Time
           </p>
           <p className="mt-2 text-3xl font-bold text-white tabular-nums">
             {formatDuration(trends.totalDurationSec)}
           </p>
-          <p className="mt-1 text-xs text-[#6a6b6c]">Time active on mat</p>
+          <p className="mt-1 text-xs text-[#6a6b6c]">Time on mat</p>
         </div>
 
-        <div className="rounded-2xl border border-[#363739] bg-[#07080a] p-5 key-shadow">
+        <div className="rounded-2xl border border-[#ff6363]/30 bg-[#07080a] p-5 key-shadow">
           <p className="text-[11px] font-mono tracking-wider text-[#ff6363] uppercase">
-            Best Combined Score
+            Best Pose Accuracy
           </p>
           <p className="mt-2 text-3xl font-bold text-[#ff6363] tabular-nums">
-            {trends.bestCombinedScore}%
+            {sessions.length > 0 ? Math.max(...sessions.map((s) => Number(s.cameraAccuracy) || 0)) : 0}%
           </p>
-          <p className="mt-1 text-xs text-[#6a6b6c]">Peak session mark</p>
-        </div>
-
-        <div className="rounded-2xl border border-[#363739] bg-[#07080a] p-5 key-shadow">
-          <p className="text-[11px] font-mono tracking-wider text-[#9c9c9d] uppercase">
-            Improvement Trend / सुधारणा
-          </p>
-          <p className={`mt-2 text-3xl font-bold tabular-nums ${trendDisplay.colour}`}>
-            {trendDisplay.label}
-          </p>
-          <p className="mt-1 text-xs text-[#6a6b6c]">{trendDisplay.sub}</p>
+          <p className="mt-1 text-xs text-[#6a6b6c]">Peak AI detection score</p>
         </div>
       </div>
 
-      {/* ── Longitudinal Trend Chart ─────────────────────────────────────── */}
+      {/* ── Session-Wise Progress Chart ──────────────────────────────── */}
       <div className="rounded-2xl border border-[#363739] bg-[#07080a] p-6 key-shadow space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-[#363739]/60 pb-4">
           <div>
-            <h3 className="text-base font-semibold text-white tracking-tight">Performance Trend Dynamics</h3>
-            <p className="text-xs text-[#9c9c9d]">Tracking combined score, camera precision, and smart mat balance</p>
+            <h3 className="text-base font-semibold text-white tracking-tight">
+              Session-Wise Progress &amp; Accuracy
+            </h3>
+            <p className="text-xs text-[#9c9c9d]">
+              AI pose accuracy across your saved practice sessions — click any bar to inspect
+            </p>
           </div>
           <span className="text-[11px] font-mono text-[#6a6b6c]">
-            {poseFilter === 'all' ? `Last ${chartData.length} Recorded Sessions` : `Filtered: ${chartData.length} Sessions`}
+            {poseFilter === 'all'
+              ? `${filteredSessions.length} saved session${filteredSessions.length !== 1 ? 's' : ''}`
+              : `Filtered: ${filteredSessions.length}`}
           </span>
         </div>
-        <ProgressChart data={chartData} height={260} />
+        <ProgressChart
+          sessions={filteredSessions}
+          height={260}
+          onInspectSession={onInspectSession}
+        />
       </div>
 
-      {/* ── Performance Comparison: Recent vs Previous Session ───────────── */}
+      {/* ── Performance Comparison: Recent vs Previous Session (MAT card completely removed) ── */}
       {comparison.hasComparison && comparison.previousSession && (
         <section className="rounded-2xl border border-[#363739] bg-[#07080a] p-6 key-shadow space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#363739]/60 pb-3">
@@ -259,7 +220,7 @@ export function HistoryAndProgress({
                 </h3>
               </div>
               <p className="text-xs text-[#9c9c9d]">
-                मागील व ताज्या सत्रातील कामगिरी तुलना
+                मागील व ताज्या सेव्ह केलेल्या सत्रातील कामगिरी तुलना
               </p>
             </div>
 
@@ -280,35 +241,12 @@ export function HistoryAndProgress({
             </span>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {/* Combined Score Delta */}
-            <div className="rounded-xl border border-[#363739]/60 bg-[#111214] p-4 key-shadow-subtle">
-              <span className="text-[10px] font-mono text-[#9c9c9d] uppercase">
-                Combined Score
-              </span>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-white tabular-nums">
-                  {comparison.recentSession.combinedScore}%
-                </span>
-                <span
-                  className={`text-xs font-mono font-bold tabular-nums ${
-                    comparison.deltaCombinedScore >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
-                >
-                  {comparison.deltaCombinedScore >= 0
-                    ? `+${comparison.deltaCombinedScore}%`
-                    : `${comparison.deltaCombinedScore}%`}
-                </span>
-              </div>
-              <p className="mt-1 text-[11px] font-mono text-[#6a6b6c]">
-                Prev: {comparison.previousSession.combinedScore}%
-              </p>
-            </div>
-
+          {/* 2-Card Grid — Accuracy + Duration only, no combined score */}
+          <div className="grid gap-4 sm:grid-cols-2">
             {/* Camera Pose Accuracy Delta */}
-            <div className="rounded-xl border border-[#363739]/60 bg-[#111214] p-4 key-shadow-subtle">
+            <div className="rounded-xl border border-emerald-500/40 bg-[#111214] p-4 key-shadow-subtle">
               <span className="text-[10px] font-mono text-emerald-400 uppercase">
-                Camera Pose Accuracy
+                Pose Accuracy
               </span>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-2xl font-bold text-emerald-400 tabular-nums">
@@ -325,31 +263,7 @@ export function HistoryAndProgress({
                 </span>
               </div>
               <p className="mt-1 text-[11px] font-mono text-[#6a6b6c]">
-                Prev: {comparison.previousSession.cameraAccuracy}%
-              </p>
-            </div>
-
-            {/* Smart Mat Balance Delta */}
-            <div className="rounded-xl border border-[#363739]/60 bg-[#111214] p-4 key-shadow-subtle">
-              <span className="text-[10px] font-mono text-sky-400 uppercase">
-                Smart Mat Balance
-              </span>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-sky-400 tabular-nums">
-                  {comparison.recentSession.matBalanceScore}%
-                </span>
-                <span
-                  className={`text-xs font-mono font-bold tabular-nums ${
-                    comparison.deltaMatBalance >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
-                >
-                  {comparison.deltaMatBalance >= 0
-                    ? `+${comparison.deltaMatBalance}%`
-                    : `${comparison.deltaMatBalance}%`}
-                </span>
-              </div>
-              <p className="mt-1 text-[11px] font-mono text-[#6a6b6c]">
-                Prev: {comparison.previousSession.matBalanceScore}%
+                Previous: {comparison.previousSession.cameraAccuracy}%
               </p>
             </div>
 
@@ -373,72 +287,35 @@ export function HistoryAndProgress({
                 </span>
               </div>
               <p className="mt-1 text-[11px] font-mono text-[#6a6b6c]">
-                Prev: {formatDuration(comparison.previousSession.durationSec)}
+                Previous: {formatDuration(comparison.previousSession.durationSec)}
               </p>
             </div>
           </div>
         </section>
       )}
 
-      {/* ── Areas Needing Improvement & Strengths ───────────────────────── */}
+      {/* ── 2 SEPARATE REPORT SECTIONS: What You Did Correctly & Areas to Improve ── */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Areas for Improvement */}
-        <section className="rounded-2xl border border-[#363739] bg-[#07080a] p-6 key-shadow space-y-4">
-          <div className="flex items-center gap-2 border-b border-[#363739]/60 pb-3">
-            <span className="text-lg">🎯</span>
-            <div>
-              <h3 className="text-base font-semibold text-white">
-                Areas for Biomechanical Calibration
-              </h3>
-              <p className="text-xs text-[#9c9c9d]">
-                सुधारणेची क्षेत्रे · Joint angle deviations identified across sessions
-              </p>
-            </div>
-          </div>
 
-          <div className="space-y-3">
-            {trends.areasNeedingImprovement.length > 0 ? (
-              trends.areasNeedingImprovement.map((area, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-xl border border-[#363739]/60 bg-[#111214] p-3.5 key-shadow-subtle"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-xs text-white">
-                      {area.jointNameEn} <span className="font-normal text-[#9c9c9d]">({area.jointNameMr})</span>
-                    </span>
-                    <span className="rounded border border-rose-500/40 bg-rose-950/40 px-2 py-0.5 text-[10px] font-mono font-bold text-rose-300 tabular-nums">
-                      ±{area.avgDeviationDeg}° ({area.faultFrequency}x)
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-xs text-[#9c9c9d] leading-relaxed">
-                    {area.recommendationEn}
-                  </p>
-                  <p className="mt-0.5 text-xs text-[#6a6b6c] leading-relaxed">
-                    {area.recommendationMr}
-                  </p>
-                </div>
-              ))
-            ) : (
-              <p className="text-xs text-[#6a6b6c] italic p-4 text-center">
-                Keep practicing! Joint deviation profiles will populate as more sessions are logged.
-              </p>
-            )}
-          </div>
-        </section>
-
-        {/* Key Strengths & Form Mastery */}
-        <section className="rounded-2xl border border-[#363739] bg-[#07080a] p-6 key-shadow space-y-4">
-          <div className="flex items-center gap-2 border-b border-[#363739]/60 pb-3">
-            <span className="text-lg">🌟</span>
-            <div>
-              <h3 className="text-base font-semibold text-white">
-                Key Form Mastery &amp; Strengths
-              </h3>
-              <p className="text-xs text-[#9c9c9d]">
-                मुख्य सामर्थ्ये · Solid stability, posture symmetry, and alignment hold
-              </p>
+        {/* SECTION 1: What You Did Correctly (Genuine AI Analysis Strengths) */}
+        <section className="rounded-2xl border border-emerald-500/30 bg-[#07080a] p-6 key-shadow space-y-4">
+          <div className="flex items-center justify-between border-b border-[#363739]/60 pb-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-950/40 text-emerald-400 text-sm">
+                ✓
+              </span>
+              <div>
+                <h3 className="text-base font-semibold text-white">
+                  What You Did Correctly
+                </h3>
+                <p className="text-xs text-[#9c9c9d]">
+                  Actual strengths identified through posture analysis · अचूक शरीरस्थिती आणि सामर्थ्ये
+                </p>
+              </div>
             </div>
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-950/40 px-2.5 py-0.5 text-[10px] font-mono font-bold text-emerald-300">
+              {trends.strengths.length} Identified
+            </span>
           </div>
 
           <div className="space-y-3">
@@ -446,40 +323,103 @@ export function HistoryAndProgress({
               trends.strengths.map((str, idx) => (
                 <div
                   key={idx}
-                  className="rounded-xl border border-[#363739]/60 bg-[#111214] p-3.5 key-shadow-subtle"
+                  className="rounded-xl border border-emerald-500/20 bg-[#111214] p-3.5 key-shadow-subtle hover:border-emerald-500/40 transition-colors"
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-emerald-300">{str.titleEn}</span>
-                    <span className="text-[10px] text-[#6a6b6c]">
-                      · {str.titleMr}
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-emerald-300">
+                      {str.titleEn}
+                    </span>
+                    <span className="text-[10px] font-mono text-[#6a6b6c]">
+                      {str.titleMr}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-xs text-[#9c9c9d] leading-relaxed">
+                  <p className="mt-1.5 text-xs text-[#e6e6e6] leading-relaxed">
                     {str.descriptionEn}
                   </p>
-                  <p className="mt-0.5 text-xs text-[#6a6b6c] leading-relaxed">
+                  <p className="mt-0.5 text-xs text-[#9c9c9d] leading-relaxed">
                     {str.descriptionMr}
                   </p>
                 </div>
               ))
             ) : (
-              <div className="rounded-xl border border-[#363739]/60 bg-[#111214] p-4 text-xs text-[#9c9c9d]">
-                Consistent form stability builds with regular practice. Keep up your daily routine!
+              <div className="rounded-xl border border-dashed border-[#363739] bg-[#111214]/40 p-6 text-center">
+                <span className="text-2xl">🌱</span>
+                <p className="mt-2 text-xs font-semibold text-white">No Strengths Identified Yet</p>
+                <p className="mt-1 text-xs text-[#6a6b6c] leading-relaxed max-w-sm mx-auto">
+                  Hold poses steadily above 70% camera accuracy to log verified biomechanical strengths in your saved sessions.
+                </p>
               </div>
             )}
           </div>
         </section>
+
+        {/* SECTION 2: Areas to Improve (Specific Mistakes & Actionable Instructions) */}
+        <section className="rounded-2xl border border-rose-500/30 bg-[#07080a] p-6 key-shadow space-y-4">
+          <div className="flex items-center justify-between border-b border-[#363739]/60 pb-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-950/40 text-rose-400 text-sm">
+                🎯
+              </span>
+              <div>
+                <h3 className="text-base font-semibold text-white">
+                  Areas to Improve
+                </h3>
+                <p className="text-xs text-[#9c9c9d]">
+                  Specific posture mistakes, joint misalignments, and actionable correction instructions · सांधे कोन सुधारणा
+                </p>
+              </div>
+            </div>
+            <span className="rounded-full border border-rose-500/30 bg-rose-950/40 px-2.5 py-0.5 text-[10px] font-mono font-bold text-rose-300">
+              {trends.areasNeedingImprovement.length} Identified
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {trends.areasNeedingImprovement.length > 0 ? (
+              trends.areasNeedingImprovement.map((area, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-rose-500/20 bg-[#111214] p-3.5 key-shadow-subtle hover:border-rose-500/40 transition-colors"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-xs text-white">
+                      {area.jointNameEn} <span className="font-normal text-[#9c9c9d]">({area.jointNameMr})</span>
+                    </span>
+                    <span className="rounded border border-rose-500/40 bg-rose-950/50 px-2 py-0.5 text-[10px] font-mono font-bold text-rose-300 tabular-nums">
+                      ±{area.avgDeviationDeg}° ({area.faultFrequency}x)
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs text-rose-200/90 leading-relaxed font-medium">
+                    {area.recommendationEn}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#9c9c9d] leading-relaxed">
+                    {area.recommendationMr}
+                  </p>
+                </div>
+              ))
+            ) : (
+              <div className="rounded-xl border border-dashed border-[#363739] bg-[#111214]/40 p-6 text-center">
+                <span className="text-2xl">✨</span>
+                <p className="mt-2 text-xs font-semibold text-white">No Joint Misalignments Detected</p>
+                <p className="mt-1 text-xs text-[#6a6b6c] leading-relaxed max-w-sm mx-auto">
+                  Your saved practice sessions demonstrate excellent joint angle alignment within standard biomechanical tolerances.
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+
       </div>
 
-      {/* ── Previous Session Records Table ──────────────────────────────── */}
+      {/* ── Archived Session Records Table (Only Explicitly Saved Sessions) ── */}
       <section className="rounded-2xl border border-[#363739] bg-[#07080a] key-shadow overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#363739]/60 px-6 py-4">
           <div>
             <h3 className="text-base font-semibold text-white">
-              Archived Session Records · मागील सत्र नोंदी
+              Archived Session Records · सेव्ह केलेल्या सत्रांच्या नोंदी
             </h3>
             <p className="text-xs text-[#9c9c9d]">
-              Complete archive of past yoga sessions with performance scores and date records
+              Displaying only explicitly saved yoga practice sessions with genuine AI posture analysis data
             </p>
           </div>
 
@@ -519,16 +459,15 @@ export function HistoryAndProgress({
                   onClick={() => {
                     onClearAll()
                     setShowClearConfirm(false)
-                    setPoseFilter('all')
                   }}
-                  className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-rose-700 transition-colors"
+                  className="rounded bg-rose-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-rose-700 transition-colors"
                 >
                   Yes, Clear All
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowClearConfirm(false)}
-                  className="rounded-lg border border-[#363739] bg-[#111214] px-2 py-1 text-xs text-[#9c9c9d]"
+                  className="rounded border border-[#363739] bg-[#111214] px-2 py-1 text-xs text-[#9c9c9d] hover:text-white"
                 >
                   Cancel
                 </button>
@@ -548,7 +487,7 @@ export function HistoryAndProgress({
         {/* No results for active pose filter */}
         {filteredSessions.length === 0 ? (
           <div className="px-6 py-12 text-center text-sm text-[#9c9c9d]">
-            No sessions recorded for this pose yet.
+            No saved sessions recorded for this pose yet.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -557,9 +496,9 @@ export function HistoryAndProgress({
                 <tr>
                   <th className="px-6 py-3.5">Date &amp; Asana</th>
                   <th className="px-4 py-3.5">Duration</th>
-                  <th className="px-4 py-3.5 text-center">Camera Pose</th>
-                  <th className="px-4 py-3.5 text-center">Smart Mat</th>
-                  <th className="px-4 py-3.5 text-center">Combined</th>
+                  <th className="px-4 py-3.5">Hold</th>
+                  <th className="px-4 py-3.5 text-center">Accuracy</th>
+                  <th className="px-4 py-3.5 text-center">Alignment</th>
                   <th className="px-6 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
@@ -580,6 +519,7 @@ export function HistoryAndProgress({
 
                   const poseDisplayName = item.poseName || POSE_META[item.poseId as PoseClassId]?.name || item.poseId
                   const poseSanskritName = item.poseSanskrit || POSE_META[item.poseId as PoseClassId]?.sanskrit || ''
+                  const faultsCount = item.topFaults?.length || 0
 
                   return (
                     <tr
@@ -604,8 +544,8 @@ export function HistoryAndProgress({
                                 )}
                               </p>
                               {isNewest && (
-                                <span className="rounded-full border border-[#ff6363]/40 bg-[#452324] px-2 py-0.5 text-[9px] font-mono font-bold tracking-wide text-[#ff6363] uppercase">
-                                  New
+                                <span className="rounded-full border border-emerald-500/40 bg-emerald-950/50 px-2 py-0.5 text-[9px] font-mono font-bold tracking-wide text-emerald-300 uppercase">
+                                  Saved
                                 </span>
                               )}
                             </div>
@@ -621,7 +561,15 @@ export function HistoryAndProgress({
                         {formatDuration(item.durationSec)}
                       </td>
 
-                      {/* Camera Pose */}
+                      {/* Hold Time */}
+                      <td className="px-4 py-4 font-mono tabular-nums text-[#9c9c9d]">
+                        <span className="text-white font-medium">{formatDuration(item.matchedTimeSec)}</span>
+                        <span className="text-[10px] text-[#6a6b6c] ml-1">
+                          ({item.durationSec > 0 ? Math.round((item.matchedTimeSec / item.durationSec) * 100) : 0}%)
+                        </span>
+                      </td>
+
+                      {/* AI Camera Pose Accuracy */}
                       <td className="px-4 py-4 text-center">
                         <span className="inline-block rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-0.5 font-mono font-bold text-emerald-300 tabular-nums">
                           {item.cameraAccuracy}%
@@ -629,20 +577,17 @@ export function HistoryAndProgress({
                         <ScoreBar value={item.cameraAccuracy} colour="emerald" />
                       </td>
 
-                      {/* Smart Mat */}
+                      {/* Joint Alignment status */}
                       <td className="px-4 py-4 text-center">
-                        <span className="inline-block rounded-lg border border-sky-500/40 bg-sky-950/40 px-2.5 py-0.5 font-mono font-bold text-sky-300 tabular-nums">
-                          {item.matBalanceScore}%
-                        </span>
-                        <ScoreBar value={item.matBalanceScore} colour="sky" />
-                      </td>
-
-                      {/* Combined */}
-                      <td className="px-4 py-4 text-center">
-                        <span className="inline-block rounded-lg border border-[#ff6363]/40 bg-[#452324] px-2.5 py-0.5 font-mono font-bold text-[#ff6363] tabular-nums">
-                          {item.combinedScore}%
-                        </span>
-                        <ScoreBar value={item.combinedScore} colour="coral" />
+                        {faultsCount > 0 ? (
+                          <span className="inline-block rounded border border-rose-500/40 bg-rose-950/40 px-2 py-0.5 text-[10px] font-mono font-bold text-rose-300">
+                            {faultsCount} joint {faultsCount === 1 ? 'fault' : 'faults'}
+                          </span>
+                        ) : (
+                          <span className="inline-block rounded border border-emerald-500/30 bg-emerald-950/30 px-2 py-0.5 text-[10px] font-mono font-semibold text-emerald-400">
+                            ✓ Clean Form
+                          </span>
+                        )}
                       </td>
 
                       {/* Actions */}
@@ -664,37 +609,28 @@ export function HistoryAndProgress({
                                   onDeleteSession(item.id)
                                   setDeleteConfirmId(null)
                                 }}
-                                className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-rose-700"
+                                className="rounded bg-rose-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-rose-700"
                               >
-                                Confirm
+                                Delete
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setDeleteConfirmId(null)}
-                                className="rounded-lg border border-[#363739] bg-[#111214] px-2 py-1 text-xs text-[#9c9c9d]"
+                                className="rounded border border-[#363739] px-2 py-1 text-[11px] text-[#9c9c9d] hover:text-white"
                               >
-                                ✕
+                                Cancel
                               </button>
                             </div>
                           ) : (
                             <button
                               type="button"
                               onClick={() => setDeleteConfirmId(item.id)}
-                              className="rounded-lg p-1.5 text-[#6a6b6c] hover:text-rose-400 hover:bg-[#111214] transition-colors"
-                              title="Delete record"
+                              className="rounded-lg border border-[#363739] p-1.5 text-[#6a6b6c] hover:border-rose-500/40 hover:text-rose-400 transition-colors"
+                              title="Delete session record"
+                              aria-label="Delete session"
                             >
-                              <svg
-                                className="h-4 w-4"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth="2"
-                                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                />
+                              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                               </svg>
                             </button>
                           )}
@@ -708,6 +644,7 @@ export function HistoryAndProgress({
           </div>
         )}
       </section>
+
     </div>
   )
 }
