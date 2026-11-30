@@ -26,18 +26,18 @@ export interface RegionData {
 }
 
 export interface PressureSnapshot {
-  front:  RegionData
+  front: RegionData
   middle: RegionData
-  back:   RegionData
+  back: RegionData
   updatedAt: number  // Date.now() when we received this update
 }
 
 const DEFAULT_REGION: RegionData = { fsr1: 0, fsr2: 0 }
 
 export const DEFAULT_SNAPSHOT: PressureSnapshot = {
-  front:  { ...DEFAULT_REGION },
+  front: { ...DEFAULT_REGION },
   middle: { ...DEFAULT_REGION },
-  back:   { ...DEFAULT_REGION },
+  back: { ...DEFAULT_REGION },
   updatedAt: 0,
 }
 
@@ -85,9 +85,9 @@ export function subscribePressure(
           // Note: middle FSR1 and FSR2 are physically swapped on the mat — swap values back here
           const rawMiddle = parseRegion(val['middle'])
           callback({
-            front:  parseRegion(val['front']),
+            front: parseRegion(val['front']),
             middle: { fsr1: rawMiddle.fsr2, fsr2: rawMiddle.fsr1 },
-            back:   parseRegion(val['back']),
+            back: parseRegion(val['back']),
             updatedAt: Date.now(),
           })
         },
