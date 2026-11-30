@@ -39,8 +39,9 @@ signInAnonymously(auth).then(() => {
         fsr2: Math.round(360 - wave * 100 + (Math.random() * 20 - 10)),
       },
       middle: {
-        fsr1: Math.round(140 + wave * 40 + (Math.random() * 15 - 7)),
-        fsr2: Math.round(150 - wave * 40 + (Math.random() * 15 - 7)),
+        // Exchanged middle FSR 1 and FSR 2
+        fsr1: Math.round(150 - wave * 40 + (Math.random() * 15 - 7)),
+        fsr2: Math.round(140 + wave * 40 + (Math.random() * 15 - 7)),
       },
       back: {
         fsr1: Math.round(450 + wave * 80 + (Math.random() * 25 - 12)),
