@@ -12,15 +12,15 @@ const { getDatabase, ref, set } = require(path.resolve('pose/frontend/node_modul
 const { getAuth, signInAnonymously } = require(path.resolve('pose/frontend/node_modules/firebase/auth'))
 
 const firebaseConfig = {
-  apiKey:      'AIzaSyCZfd9RB8usw6yagNDOZckDsrb-bzcKUIM',
-  authDomain:  'smartmat-77b5d.firebaseapp.com',
+  apiKey: 'AIzaSyCZfd9RB8usw6yagNDOZckDsrb-bzcKUIM',
+  authDomain: 'smartmat-77b5d.firebaseapp.com',
   databaseURL: 'https://smartmat-77b5d-default-rtdb.firebaseio.com',
-  projectId:   'smartmat-77b5d',
+  projectId: 'smartmat-77b5d',
 }
 
-const app  = initializeApp(firebaseConfig)
+const app = initializeApp(firebaseConfig)
 const auth = getAuth(app)
-const db   = getDatabase(app)
+const db = getDatabase(app)
 
 console.log('Authenticating with Firebase...')
 signInAnonymously(auth).then(() => {
@@ -32,15 +32,16 @@ signInAnonymously(auth).then(() => {
     step++
     // Simulate natural breathing / shifting weight pattern (0 - 1023)
     const wave = Math.sin(step * 0.15)
-    
+
     const payload = {
       front: {
         fsr1: Math.round(380 + wave * 120 + (Math.random() * 20 - 10)),
         fsr2: Math.round(360 - wave * 100 + (Math.random() * 20 - 10)),
       },
       middle: {
-        fsr1: Math.round(140 + wave * 40 + (Math.random() * 15 - 7)),
-        fsr2: Math.round(150 - wave * 40 + (Math.random() * 15 - 7)),
+        // Exchanged middle FSR 1 and FSR 2
+        fsr1: Math.round(150 - wave * 40 + (Math.random() * 15 - 7)),
+        fsr2: Math.round(140 + wave * 40 + (Math.random() * 15 - 7)),
       },
       back: {
         fsr1: Math.round(450 + wave * 80 + (Math.random() * 25 - 12)),

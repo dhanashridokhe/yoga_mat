@@ -82,15 +82,11 @@ export function subscribePressure(
             return
           }
 
+          // Note: middle FSR1 and FSR2 are physically swapped on the mat — swap values back here
           const rawMiddle = parseRegion(val['middle'])
-
           callback({
             front:  parseRegion(val['front']),
-            // Middle: fsr1 sensor value store in fsr2, and fsr2 value store in fsr1
-            middle: {
-              fsr1: rawMiddle.fsr2,
-              fsr2: rawMiddle.fsr1,
-            },
+            middle: { fsr1: rawMiddle.fsr2, fsr2: rawMiddle.fsr1 },
             back:   parseRegion(val['back']),
             updatedAt: Date.now(),
           })

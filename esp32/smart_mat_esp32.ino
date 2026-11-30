@@ -110,7 +110,9 @@ void loop() {
     // Construct JSON Payload matching pressureService.ts schema
     String jsonPayload = "{";
     jsonPayload += "\"front\":{\"fsr1\":" + String(front_fsr1) + ",\"fsr2\":" + String(front_fsr2) + "},";
-    jsonPayload += "\"middle\":{\"fsr1\":" + String(middle_fsr1) + ",\"fsr2\":" + String(middle_fsr2) + "},";
+    // Note: Middle FSR1/FSR2 pins are physically swapped on the mat — write them reversed
+    // so the frontend receives the correct anatomical left/right mapping.
+    jsonPayload += "\"middle\":{\"fsr1\":" + String(middle_fsr2) + ",\"fsr2\":" + String(middle_fsr1) + "},";
     jsonPayload += "\"back\":{\"fsr1\":" + String(back_fsr1) + ",\"fsr2\":" + String(back_fsr2) + "}";
     jsonPayload += "}";
 
