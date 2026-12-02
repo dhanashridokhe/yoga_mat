@@ -17,6 +17,7 @@ import { useSessionTracker } from './hooks/useSessionTracker'
 import { SessionSummaryModal } from './components/SessionSummaryModal'
 import { HistoryAndProgress } from './components/HistoryAndProgress'
 import { PressureData } from './components/PressureData'
+import { CompactPressureCard } from './components/CompactPressureCard'
 import { HomeSection } from './components/HomeSection'
 import type { SessionSummaryData } from './types/session'
 
@@ -76,6 +77,7 @@ export default function App() {
   const [isFullscreen, setIsFullscreen]         = useState(false)
   const [refImgError, setRefImgError]           = useState<Record<string, boolean>>({})
   const [showRefThumbnail, setShowRefThumbnail] = useState(true)
+  const [showPressureOverlay, setShowPressureOverlay] = useState(true)
 
   const prevMatchedRef  = useRef(false)
 
@@ -657,6 +659,20 @@ export default function App() {
                     </button>
                   )}
 
+                  {/* Mat Pressure Overlay Toggle Button */}
+                  <button
+                    type="button"
+                    onClick={() => setShowPressureOverlay(!showPressureOverlay)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-mono transition-colors ${
+                      showPressureOverlay
+                        ? 'border-[#ff6363]/40 bg-[#452324] text-white'
+                        : 'border-[#363739] bg-[#111214] text-[#9c9c9d] hover:text-white'
+                    }`}
+                    title="Toggle live mat pressure window"
+                  >
+                    Mat
+                  </button>
+
                   {/* Stop Session / Save Session — two independent actions */}
                   {session.running ? (
                     <div className="flex items-center gap-2">
@@ -740,34 +756,42 @@ export default function App() {
                 />
               </div>
 
-              {/* Floating Pose Reference Card (Top-Right) */}
-              {guide && refImgSrc && showRefThumbnail && !refImgError[guideId ?? ''] && (
-                <div
-                  className="absolute right-4 top-4 z-30 overflow-hidden rounded-2xl border border-[#363739] bg-[#07080a] shadow-2xl key-shadow animate-hero-reveal"
-                  style={{ width: 140 }}
-                >
-                  <div className="flex items-center justify-between border-b border-[#363739] bg-[#111214] px-2.5 py-1">
-                    <span className="text-[10px] font-mono font-bold text-[#ff6363]">ASANA REF</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowRefThumbnail(false)}
-                      className="text-[10px] text-[#6a6b6c] hover:text-white"
-                    >
-                      ✕
-                    </button>
+              {/* Top-Right Floating Stack: Pose Reference + Mat Pressure */}
+              <div className="absolute right-4 top-4 z-30 flex flex-col items-end gap-2.5">
+                {/* Floating Pose Reference Card */}
+                {guide && refImgSrc && showRefThumbnail && !refImgError[guideId ?? ''] && (
+                  <div
+                    className="overflow-hidden rounded-2xl border border-[#363739] bg-[#07080a] shadow-2xl key-shadow animate-hero-reveal"
+                    style={{ width: 176 }}
+                  >
+                    <div className="flex items-center justify-between border-b border-[#363739] bg-[#111214] px-2.5 py-1">
+                      <span className="text-[10px] font-mono font-bold text-[#ff6363]">ASANA REF</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowRefThumbnail(false)}
+                        className="text-[10px] text-[#6a6b6c] hover:text-white"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <img
+                      src={refImgSrc}
+                      alt={`${guide.name} reference`}
+                      className="h-24 w-full object-cover object-center"
+                      onError={() => setRefImgError(prev => ({ ...prev, [guideId ?? '']: true }))}
+                    />
+                    <div className="p-1.5 text-center bg-[#07080a]">
+                      <p className="truncate text-[10px] font-semibold text-white">{guide.name}</p>
+                      <p className="truncate text-[9px] font-mono text-[#9c9c9d]">{guide.sanskrit}</p>
+                    </div>
                   </div>
-                  <img
-                    src={refImgSrc}
-                    alt={`${guide.name} reference`}
-                    className="h-24 w-full object-cover object-center"
-                    onError={() => setRefImgError(prev => ({ ...prev, [guideId ?? '']: true }))}
-                  />
-                  <div className="p-1.5 text-center bg-[#07080a]">
-                    <p className="truncate text-[10px] font-semibold text-white">{guide.name}</p>
-                    <p className="truncate text-[9px] font-mono text-[#9c9c9d]">{guide.sanskrit}</p>
-                  </div>
-                </div>
-              )}
+                )}
+
+                {/* Compact Live Mat Pressure Window */}
+                {showPressureOverlay && (
+                  <CompactPressureCard onClose={() => setShowPressureOverlay(false)} />
+                )}
+              </div>
 
               {/* 5-SECOND INITIAL POSTURE SCANNER OVERLAY */}
               {session.countdownActive && tracking && (
