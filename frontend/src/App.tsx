@@ -12,6 +12,8 @@ import {
 } from './lib/landmarks'
 import { usePoseClassifier, type AppIssue } from './hooks/usePoseClassifier'
 import { voiceCoach, type VoiceMode } from './lib/voiceCoach'
+import { buildDynamicKinematicCue } from './lib/dynamicVoiceCoach'
+import { subscribePressure, type PressureSnapshot } from './services/pressureService'
 import { historyStorage } from './services/historyStorage'
 import { useSessionTracker } from './hooks/useSessionTracker'
 import { SessionSummaryModal } from './components/SessionSummaryModal'
@@ -19,6 +21,8 @@ import { HistoryAndProgress } from './components/HistoryAndProgress'
 import { PressureData } from './components/PressureData'
 import { CompactPressureCard } from './components/CompactPressureCard'
 import { HomeSection } from './components/HomeSection'
+import { ZenSpace } from './components/ZenSpace'
+import { YogaJourney } from './components/YogaJourney'
 import type { SessionSummaryData } from './types/session'
 
 // ─── Reference images per pose (Wikipedia Commons — reliable & CORS-friendly) ──
@@ -39,7 +43,7 @@ function issueText(issue: AppIssue): { en: string; mr: string } | null {
   }
 }
 
-export type NavTab = 'home' | 'camera' | 'pressure' | 'poses' | 'history' | 'settings'
+export type NavTab = 'home' | 'camera' | 'pressure' | 'poses' | 'zen' | 'journey' | 'history' | 'settings'
 
 interface NavItemDef {
   id: NavTab
@@ -53,6 +57,8 @@ const NAV_ITEMS: NavItemDef[] = [
   { id: 'camera',   label: 'Live Yoga Coach',     sublabel: 'Vision cockpit',          icon: '📷' },
   { id: 'pressure', label: 'Pressure Monitoring', sublabel: 'IoT mat telemetry',       icon: '🦶' },
   { id: 'poses',    label: 'Pose Library',        sublabel: 'Asana curriculum',        icon: '📋' },
+  { id: 'zen',      label: 'Zen Space',           sublabel: 'Breathing & nature',      icon: '🌿' },
+  { id: 'journey',  label: 'Yoga Journey',        sublabel: 'Badges & milestones',     icon: '🏆' },
   { id: 'history',  label: 'Progress Reports',    sublabel: 'Analytics & records',     icon: '📊' },
   { id: 'settings', label: 'Settings',            sublabel: 'Voice & audio',           icon: '⚙️' },
 ]
@@ -64,7 +70,13 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [targetId, setTargetId]         = useState<PoseClassId | 'auto' | null>('auto')
 
-  const session           = usePoseClassifier(targetId)
+  const [matPressure, setMatPressure] = useState<PressureSnapshot | null>(null)
+  useEffect(() => {
+    const unsub = subscribePressure((snap) => setMatPressure(snap))
+    return unsub
+  }, [])
+
+  const session           = usePoseClassifier(targetId, matPressure)
   const videoContainerRef = useRef<HTMLDivElement>(null)
   const canvasRef          = useRef<HTMLCanvasElement>(null)
   const landmarksRef       = useRef(session.landmarks)
@@ -163,12 +175,12 @@ export default function App() {
     isSettling,
     scorePct: Math.round(session.guidance.score * 100),
     matched,
+    improvementPct: session.liveProgress.improvementPct,
+    hipSwayVelocity: session.hipSwayVelocity,
     topFault: session.guidance.detailedCues[0],
-    primaryCueEn: session.guidance.cues[0],
-    primaryCueMr: session.guidance.cuesMr[0] ?? session.guidance.detailedCues[0]?.mr,
     poseName: guide?.name ?? 'Yoga Pose',
-    poseId: guideId ?? 'downdog',
     voiceMode,
+    matPressure,
   })
 
   liveGuidanceRef.current = {
@@ -179,12 +191,12 @@ export default function App() {
     isSettling,
     scorePct: Math.round(session.guidance.score * 100),
     matched,
+    improvementPct: session.liveProgress.improvementPct,
+    hipSwayVelocity: session.hipSwayVelocity,
     topFault: session.guidance.detailedCues[0],
-    primaryCueEn: session.guidance.cues[0],
-    primaryCueMr: session.guidance.cuesMr[0] ?? session.guidance.detailedCues[0]?.mr,
     poseName: guide?.name ?? 'Yoga Pose',
-    poseId: guideId ?? 'downdog',
     voiceMode,
+    matPressure,
   }
 
   // 1. Immediate spoken confirmation when posture form is achieved
@@ -220,17 +232,36 @@ export default function App() {
         return
       }
 
-      voiceCoach.speakAccurationInstruction({
-        scorePct: g.scorePct,
-        topCueEn: g.primaryCueEn,
-        topCueMr: g.primaryCueMr,
-        jointNameEn: g.topFault?.jointNameEn,
-        jointNameMr: g.topFault?.jointNameMr,
-        matched: g.matched,
+      const mp = g.matPressure
+      let matActive = false
+      let matLeftPct = 50
+      let matRightPct = 50
+      if (mp && mp.updatedAt > 0) {
+        const lAvg = (mp.front.fsr1 + mp.middle.fsr1 + mp.back.fsr1) / (3 * 1023) * 100
+        const rAvg = (mp.front.fsr2 + mp.middle.fsr2 + mp.back.fsr2) / (3 * 1023) * 100
+        const tot = lAvg + rAvg
+        if (tot > 5) {
+          matActive = true
+          matLeftPct = Math.round((lAvg / tot) * 100)
+          matRightPct = 100 - matLeftPct
+        }
+      }
+
+      const dynamicCue = buildDynamicKinematicCue({
         poseName: g.poseName,
-        poseId: g.poseId,
-        mode: g.voiceMode,
+        scorePct: g.scorePct,
+        matched: g.matched,
+        improvementPct: g.improvementPct,
+        topFault: g.topFault,
+        hipSwayVelocity: g.hipSwayVelocity,
+        matActive,
+        matLeftPct,
+        matRightPct,
       })
+
+      if (dynamicCue) {
+        voiceCoach.speakDynamicCue(dynamicCue.en, dynamicCue.mr, dynamicCue.signature, g.voiceMode)
+      }
     }, 3600)
 
     return () => {
@@ -317,36 +348,31 @@ export default function App() {
   const refImgSrc     = guideId ? POSE_REF_IMAGES[guideId] : null
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#040506] text-white selection:bg-[#ff6363]/30 selection:text-white">
+    <div className="min-h-screen flex flex-col bg-[#ffffff] text-[#080808] selection:bg-[#146ef5]/20 selection:text-[#080808]">
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          1. FLOATING GLASS NAVIGATION BAR (Raycast Glass Bar Style)
+          1. WEBFLOW STICKY TOP NAVIGATION BAR (White, 56px, #146ef5 CTA)
       ════════════════════════════════════════════════════════════════════════ */}
-      <header className="sticky top-0 z-40 w-full px-3 py-3 sm:px-6">
-        <div className="mx-auto max-w-7xl">
-          <div className="glass-nav rounded-2xl px-3.5 py-2 sm:px-5 flex items-center justify-between key-shadow transition-all duration-300">
+      <header className="sticky top-0 z-40 w-full bg-[#ffffff] border-b border-[#d8d8d8]">
+        <div className="w-full px-4 sm:px-6 lg:px-10">
+          <div className="h-14 flex items-center justify-between gap-4 transition-all duration-200">
             
             {/* Logo / Brand */}
             <button
               type="button"
               onClick={() => setActiveTab('home')}
-              className="flex items-center gap-2.5 text-left group"
+              className="flex items-center gap-2 text-left group shrink-0 whitespace-nowrap"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#363739] bg-[#111214] text-xs font-mono font-bold text-[#ff6363] shadow-[0_0_12px_rgba(255,99,99,0.35)] transition-transform group-hover:scale-105">
-                ◆
+              <span className="text-[16px] font-semibold tracking-[-0.02em] text-[#146ef5]">
+                SmartYoga AI
               </span>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold tracking-tight text-white group-hover:text-stone-200 transition-colors">
-                  SmartYoga AI
-                </span>
-                <span className="hidden md:inline-block rounded-md border border-[#363739] bg-[#1b1c1e] px-1.5 py-0.5 text-[10px] font-mono text-[#9c9c9d]">
-                  STUDIO
-                </span>
-              </div>
+              <span className="hidden xl:inline-block rounded-[4px] bg-[#f0f0f0] border border-[#d8d8d8] px-1.5 py-0.5 text-[10px] font-mono text-[#5a5a5a]">
+                STUDIO
+              </span>
             </button>
 
             {/* Desktop Horizontal Navigation Links */}
-            <nav className="hidden lg:flex items-center gap-1">
+            <nav className="hidden lg:flex items-center gap-1 overflow-x-auto">
               {NAV_ITEMS.map((item) => {
                 const active = activeTab === item.id
                 const badge  = item.id === 'history' && sessions.length > 0 ? sessions.length : null
@@ -356,15 +382,15 @@ export default function App() {
                     key={item.id}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
-                    className={`relative flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
+                    className={`relative flex items-center gap-1.5 rounded-[4px] px-2.5 xl:px-3 py-1.5 text-[13px] xl:text-[14px] font-normal whitespace-nowrap transition-colors ${
                       active
-                        ? 'bg-[#1b1c1e] text-white key-shadow'
-                        : 'text-[#9c9c9d] hover:text-white hover:bg-white/5'
+                        ? 'text-[#146ef5] font-medium bg-[#f0f0f0]'
+                        : 'text-[#080808] hover:text-[#146ef5]'
                     }`}
                   >
                     <span>{item.label}</span>
                     {badge != null && (
-                      <span className="ml-1 rounded-full bg-[#363739] px-1.5 py-0.2 text-[10px] font-mono text-white">
+                      <span className="ml-1 rounded-[4px] bg-[#146ef5] px-1.5 py-0.2 text-[10px] font-mono text-white">
                         {badge}
                       </span>
                     )}
@@ -419,13 +445,12 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                /* Primary CTA button (Mist fill, Iron text per DESIGN.md lines 148-152) */
+                /* Primary CTA button (Webflow Blue #146ef5, 4px sharp radius) */
                 <button
                   type="button"
                   onClick={() => handleStartSession()}
-                  className="hidden sm:inline-flex items-center gap-2 rounded-lg bg-[#e6e6e6] px-3.5 py-1.5 text-xs font-semibold text-[#1b1c1e] transition-all hover:bg-white hover:scale-[1.02] active:scale-[0.98] key-shadow"
+                  className="hidden sm:inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-[4px] bg-[#146ef5] px-4 py-2 text-[13px] xl:text-[14px] font-medium text-[#ffffff] transition-colors hover:bg-[#1366e2]"
                 >
-                  <span>🧘</span>
                   <span>Start Yoga Session</span>
                 </button>
               )}
@@ -434,7 +459,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="flex lg:hidden items-center justify-center rounded-lg border border-[#363739] bg-[#111214] p-2 text-stone-300 hover:text-white"
+                className="flex lg:hidden items-center justify-center rounded-[4px] border border-[#d8d8d8] bg-[#ffffff] p-2 text-[#080808]"
                 aria-label="Toggle navigation menu"
               >
                 {mobileMenuOpen ? '✕' : '☰'}
@@ -445,7 +470,7 @@ export default function App() {
 
           {/* Mobile Drawer Menu */}
           {mobileMenuOpen && (
-            <div className="mt-2 flex flex-col gap-1 rounded-2xl border border-[#363739] bg-[#07080a] p-3 shadow-2xl lg:hidden key-shadow">
+            <div className="mb-3 flex flex-col gap-1 rounded-[8px] border border-[#d8d8d8] bg-[#ffffff] p-3 lg:hidden">
               {NAV_ITEMS.map((item) => {
                 const active = activeTab === item.id
                 return (
@@ -456,17 +481,17 @@ export default function App() {
                       setActiveTab(item.id)
                       setMobileMenuOpen(false)
                     }}
-                    className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-medium transition-all ${
+                    className={`flex items-center justify-between rounded-[4px] px-3 py-2 text-left text-xs font-medium transition-colors ${
                       active
-                        ? 'bg-[#1b1c1e] text-white font-semibold'
-                        : 'text-[#9c9c9d] hover:bg-white/5 hover:text-white'
+                        ? 'bg-[#f0f0f0] text-[#146ef5]'
+                        : 'text-[#080808] hover:bg-[#f0f0f0]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
                       <span>{item.icon}</span>
                       <span>{item.label}</span>
                     </div>
-                    <span className="text-[10px] text-[#6a6b6c]">{item.sublabel}</span>
+                    <span className="text-[10px] text-[#5a5a5a]">{item.sublabel}</span>
                   </button>
                 )
               })}
@@ -478,7 +503,7 @@ export default function App() {
                     handleStartSession()
                     setMobileMenuOpen(false)
                   }}
-                  className="mt-2 w-full rounded-xl bg-[#e6e6e6] py-2.5 text-xs font-semibold text-[#1b1c1e] text-center"
+                  className="mt-2 w-full rounded-[4px] bg-[#146ef5] py-2.5 text-xs font-medium text-white text-center"
                 >
                   Start Yoga Session
                 </button>
@@ -509,7 +534,7 @@ export default function App() {
             
             {/* Top Cockpit Control Strip */}
             <div className="w-full border-b border-[#363739] bg-[#07080a]/90 px-4 py-3 sm:px-6 backdrop-blur-md">
-              <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-3">
+              <div className="w-full flex flex-wrap items-center justify-between gap-3">
                 
                 {/* Left: Pose Selector Dropdown & Info */}
                 <div className="flex items-center gap-3">
@@ -648,10 +673,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setShowRefThumbnail(!showRefThumbnail)}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-mono transition-colors ${
+                      className={`rounded-[4px] border px-3 py-1 text-xs font-mono transition-colors ${
                         showRefThumbnail
-                          ? 'border-[#ff6363]/40 bg-[#452324] text-white'
-                          : 'border-[#363739] bg-[#111214] text-[#9c9c9d] hover:text-white'
+                          ? 'border-[#146ef5] bg-[#146ef5] text-white'
+                          : 'border-[#363739] bg-[#171717] text-[#bdbdbd] hover:text-white'
                       }`}
                       title="Toggle pose visual reference"
                     >
@@ -663,10 +688,10 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setShowPressureOverlay(!showPressureOverlay)}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-mono transition-colors ${
+                    className={`rounded-[4px] border px-3 py-1 text-xs font-mono transition-colors ${
                       showPressureOverlay
-                        ? 'border-[#ff6363]/40 bg-[#452324] text-white'
-                        : 'border-[#363739] bg-[#111214] text-[#9c9c9d] hover:text-white'
+                        ? 'border-[#146ef5] bg-[#146ef5] text-white'
+                        : 'border-[#363739] bg-[#171717] text-[#bdbdbd] hover:text-white'
                     }`}
                     title="Toggle live mat pressure window"
                   >
@@ -742,34 +767,60 @@ export default function App() {
               }`}
             >
               {/* Mirrored webcam stream & skeleton canvas */}
-              <div className="absolute inset-0 -scale-x-100 flex items-center justify-center">
+              <div className="absolute inset-0 -scale-x-100 flex items-center justify-center bg-[#040506]">
                 <video
                   ref={session.videoRef}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-contain"
                   playsInline
                   muted
                   autoPlay
                 />
                 <canvas
                   ref={canvasRef}
-                  className="absolute inset-0 h-full w-full object-cover"
+                  className="absolute inset-0 h-full w-full object-contain pointer-events-none"
                 />
               </div>
+
+              {/* Top-Left Live Detected Pose & Accuracy Overlay */}
+              {tracking && (
+                <div className="absolute left-4 top-4 z-30 flex items-center gap-3 rounded-[8px] border border-[#363739] bg-[#07080a]/90 px-4 py-2.5 backdrop-blur-md">
+                  <span className={`h-2.5 w-2.5 rounded-full ${
+                    session.countdownActive ? 'bg-sky-400 animate-ping' : matched ? 'bg-emerald-400 animate-pulse' : 'bg-[#146ef5]'
+                  }`} />
+                  <div>
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-[#9c9c9d]">
+                      {session.countdownActive ? 'Stabilizing Pose…' : 'Detected Pose'}
+                    </p>
+                    <p className="text-sm font-semibold text-white leading-tight">
+                      {predictedName ?? guide?.name ?? 'Detecting…'}
+                    </p>
+                  </div>
+                  <div className="h-7 w-px bg-[#363739]" />
+                  <div className="text-right">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-[#9c9c9d]">Accuracy</p>
+                    <p className={`text-base font-mono font-bold tabular-nums leading-tight ${
+                      session.countdownActive ? 'text-sky-300' : (match ?? 0) >= 80 ? 'text-emerald-400' : (match ?? 0) >= 55 ? 'text-amber-400' : 'text-white'
+                    }`}>
+                      {session.countdownActive ? '—' : `${match ?? 0}%`}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Top-Right Floating Stack: Pose Reference + Mat Pressure */}
               <div className="absolute right-4 top-4 z-30 flex flex-col items-end gap-2.5">
                 {/* Floating Pose Reference Card */}
                 {guide && refImgSrc && showRefThumbnail && !refImgError[guideId ?? ''] && (
                   <div
-                    className="overflow-hidden rounded-2xl border border-[#363739] bg-[#07080a] shadow-2xl key-shadow animate-hero-reveal"
+                    className="overflow-hidden rounded-xl border border-[#70707d]/30 bg-[#1e1e2a] animate-hero-reveal"
                     style={{ width: 176 }}
                   >
-                    <div className="flex items-center justify-between border-b border-[#363739] bg-[#111214] px-2.5 py-1">
-                      <span className="text-[10px] font-mono font-bold text-[#ff6363]">ASANA REF</span>
+                    <div className="flex items-center justify-between border-b border-[#70707d]/25 bg-[#272735] px-2.5 py-1.5">
+                      <span className="text-[10px] font-mono font-medium text-[#ededf3]">ASANA REF</span>
                       <button
                         type="button"
                         onClick={() => setShowRefThumbnail(false)}
-                        className="text-[10px] text-[#6a6b6c] hover:text-white"
+                        className="text-[10px] text-[#c3c3cc] hover:text-white"
                       >
                         ✕
                       </button>
@@ -780,9 +831,9 @@ export default function App() {
                       className="h-24 w-full object-cover object-center"
                       onError={() => setRefImgError(prev => ({ ...prev, [guideId ?? '']: true }))}
                     />
-                    <div className="p-1.5 text-center bg-[#07080a]">
-                      <p className="truncate text-[10px] font-semibold text-white">{guide.name}</p>
-                      <p className="truncate text-[9px] font-mono text-[#9c9c9d]">{guide.sanskrit}</p>
+                    <div className="p-2 text-center bg-[#1e1e2a]">
+                      <p className="truncate text-[11px] font-normal text-[#ededf3]">{guide.name}</p>
+                      <p className="truncate text-[9px] font-mono text-[#c3c3cc]">{guide.sanskrit}</p>
                     </div>
                   </div>
                 )}
@@ -1046,41 +1097,38 @@ export default function App() {
 
         {/* ── TAB 3: PRESSURE MONITORING ─────────────────────────────────── */}
         {activeTab === 'pressure' && (
-          <div className="flex-1 bg-[#040506]">
+          <div className="flex-1 bg-[#ffffff]">
             <PressureData />
           </div>
         )}
 
         {/* ── TAB 4: POSE LIBRARY ────────────────────────────────────────── */}
         {activeTab === 'poses' && (
-          <div className="flex-1 bg-[#040506] w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+          <div className="flex-1 bg-[#ffffff] w-full px-4 sm:px-6 lg:px-10 py-12 space-y-10">
             
             {/* Header & Filter Strip */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#363739]/60 pb-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#d8d8d8] pb-6">
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-[#ff6363]" />
-                  <span className="text-xs font-mono uppercase tracking-widest text-[#ff6363]">Curriculum</span>
-                </div>
-                <h2 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+                <span className="text-[13px] font-medium uppercase tracking-[0.1em] text-[#5a5a5a]">Curriculum</span>
+                <h2 className="font-wf-display mt-1 text-2xl sm:text-3xl text-[#080808]">
                   Classical Pose Library
                 </h2>
-                <p className="mt-1 text-sm text-[#9c9c9d]">
+                <p className="mt-1 text-sm text-[#5a5a5a]">
                   Select an asana to calibrate target joint angles and jump straight into live camera practice.
                 </p>
               </div>
 
-              {/* Filter Pills */}
-              <div className="flex items-center gap-1.5 rounded-xl border border-[#363739] bg-[#111214] p-1 self-start sm:self-auto">
+              {/* Filter Pills (4px Webflow buttons) */}
+              <div className="flex items-center gap-1 rounded-[4px] border border-[#d8d8d8] bg-[#f0f0f0] p-1 self-start sm:self-auto">
                 {(['all', 'standing', 'sitting', 'floor'] as const).map((f) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => setFilter(f)}
-                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium capitalize transition-all ${
+                    className={`rounded-[4px] px-3.5 py-1.5 text-xs font-medium capitalize transition-colors ${
                       filter === f
-                        ? 'bg-[#e6e6e6] text-[#1b1c1e] font-semibold key-shadow'
-                        : 'text-[#9c9c9d] hover:text-white'
+                        ? 'bg-[#146ef5] text-white'
+                        : 'text-[#5a5a5a] hover:text-[#080808]'
                     }`}
                   >
                     {f === 'standing' ? 'Standing' : f === 'sitting' ? 'Sitting' : f === 'floor' ? 'Floor' : 'All'}
@@ -1090,7 +1138,7 @@ export default function App() {
             </div>
 
             {/* Pose Card Grid */}
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredPoseIds.map((id) => {
                 const meta     = POSE_META[id]
                 const selected = targetId === id
@@ -1100,37 +1148,35 @@ export default function App() {
                 return (
                   <div
                     key={id}
-                    className={`group flex flex-col overflow-hidden rounded-2xl border transition-all duration-300 key-shadow ${
+                    className={`group flex flex-col overflow-hidden rounded-[8px] border bg-[#ffffff] transition-shadow duration-200 wf-card-hover ${
                       selected
-                        ? 'border-[#ff6363] bg-[#07080a]'
-                        : 'border-[#363739] bg-[#07080a] hover:border-[#454647]'
+                        ? 'border-[#146ef5] ring-1 ring-[#146ef5]'
+                        : 'border-[#d8d8d8]'
                     }`}
                   >
                     {/* Thumbnail Image */}
                     {refImg && !refImgError[id] && (
-                      <div className="relative h-44 w-full overflow-hidden bg-[#040506]">
+                      <div className="relative h-48 w-full overflow-hidden bg-[#f0f0f0]">
                         <img
                           src={refImg}
                           alt={`${meta.name} (${meta.sanskrit}) yoga pose reference`}
-                          className="h-full w-full object-cover object-center opacity-85 transition-transform duration-500 group-hover:scale-105 group-hover:opacity-100"
+                          className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                           onError={() => setRefImgError(prev => ({ ...prev, [id]: true }))}
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#07080a] via-transparent to-transparent" />
-                        
                         {selected && (
-                          <span className="absolute top-3 right-3 rounded-full border border-[#ff6363]/40 bg-[#452324] px-2.5 py-0.5 text-[10px] font-mono font-bold text-[#ff6363] uppercase">
+                          <span className="absolute top-3 right-3 rounded-[4px] bg-[#146ef5] px-2.5 py-0.5 text-[10px] font-semibold text-white uppercase tracking-[0.08em]">
                             Active Target
                           </span>
                         )}
                       </div>
                     )}
 
-                    <div className="p-5 flex-1 flex flex-col justify-between">
+                    <div className="p-6 flex-1 flex flex-col justify-between">
                       <div>
-                        <h3 className="text-base font-semibold text-white tracking-tight">
+                        <h3 className="text-[18px] font-semibold text-[#080808]">
                           {meta.name}
                         </h3>
-                        <p className="text-xs font-mono text-[#9c9c9d] mt-0.5">
+                        <p className="text-xs font-mono text-[#5a5a5a] mt-0.5">
                           {meta.sanskrit}
                         </p>
 
@@ -1138,14 +1184,14 @@ export default function App() {
                         {tracking && (
                           <div className="mt-4 space-y-1">
                             <div className="flex items-center justify-between text-[10px] font-mono">
-                              <span className="text-[#6a6b6c]">ML Match:</span>
-                              <span className={`font-bold tabular-nums ${selected ? 'text-[#ff6363]' : 'text-white'}`}>
+                              <span className="text-[#5a5a5a]">ML Match:</span>
+                              <span className={`font-medium tabular-nums ${selected ? 'text-[#146ef5]' : 'text-[#080808]'}`}>
                                 {score}%
                               </span>
                             </div>
-                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1b1c1e]">
+                            <div className="h-1.5 w-full overflow-hidden rounded-[4px] bg-[#f0f0f0]">
                               <div
-                                className={`h-full rounded-full transition-all duration-300 ${selected ? 'bg-[#ff6363]' : 'bg-[#363739]'}`}
+                                className={`h-full rounded-[4px] transition-all duration-300 ${selected ? 'bg-[#146ef5]' : 'bg-[#5a5a5a]'}`}
                                 style={{ width: `${score}%` }}
                               />
                             </div>
@@ -1160,10 +1206,10 @@ export default function App() {
                           setTargetId(id)
                           setActiveTab('camera')
                         }}
-                        className={`mt-6 w-full rounded-lg py-2 text-xs font-semibold transition-all ${
+                        className={`mt-6 w-full rounded-[4px] py-2.5 text-xs font-medium transition-colors ${
                           selected
-                            ? 'bg-[#e6e6e6] text-[#1b1c1e] hover:bg-white key-shadow'
-                            : 'border border-[#363739] bg-[#111214] text-white hover:border-[#ff6363]'
+                            ? 'bg-[#146ef5] text-white hover:bg-[#1366e2]'
+                            : 'border border-[#d8d8d8] bg-[#ffffff] text-[#080808] hover:border-[#146ef5] hover:bg-[#146ef5] hover:text-white'
                         }`}
                       >
                         {selected ? 'Open in Camera Coach' : 'Select & Practice'}
@@ -1178,9 +1224,26 @@ export default function App() {
           </div>
         )}
 
-        {/* ── TAB 5: PROGRESS REPORTS ────────────────────────────────────── */}
+        {/* ── TAB 5: ZEN SPACE ───────────────────────────────────────────── */}
+        {activeTab === 'zen' && (
+          <div className="flex-1 bg-[#ffffff]">
+            <ZenSpace />
+          </div>
+        )}
+
+        {/* ── TAB 6: YOGA JOURNEY ────────────────────────────────────────── */}
+        {activeTab === 'journey' && (
+          <div className="flex-1 bg-[#ffffff]">
+            <YogaJourney
+              sessions={sessions}
+              onStartPractice={() => handleStartSession()}
+            />
+          </div>
+        )}
+
+        {/* ── TAB 7: PROGRESS REPORTS ────────────────────────────────────── */}
         {activeTab === 'history' && (
-          <div className="flex-1 bg-[#040506]">
+          <div className="flex-1 bg-[#ffffff]">
             <HistoryAndProgress
               sessions={sessions}
               onDeleteSession={handleDeleteSession}
@@ -1194,27 +1257,24 @@ export default function App() {
 
         {/* ── TAB 6: SETTINGS ────────────────────────────────────────────── */}
         {activeTab === 'settings' && (
-          <div className="flex-1 bg-[#040506] w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+          <div className="flex-1 bg-[#ffffff] w-full px-4 sm:px-6 lg:px-10 py-12 space-y-8">
             
             {/* Page Header */}
-            <div className="border-b border-[#363739]/60 pb-6">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-[#ff6363]" />
-                <span className="text-xs font-mono uppercase tracking-widest text-[#ff6363]">Studio Preferences</span>
-              </div>
-              <h2 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+            <div className="border-b border-[#d8d8d8] pb-6">
+              <span className="text-[13px] font-medium uppercase tracking-[0.1em] text-[#5a5a5a]">Studio Preferences</span>
+              <h2 className="font-wf-display mt-1 text-2xl sm:text-3xl text-[#080808]">
                 Voice Guidance &amp; System Settings
               </h2>
-              <p className="mt-1 text-sm text-[#9c9c9d]">
+              <p className="mt-1 text-sm text-[#5a5a5a]">
                 Configure audio coaching cadence, preferred language synthesis, and inspect client-side model diagnostics.
               </p>
             </div>
 
             {/* Voice Coach Language Options */}
-            <div className="rounded-2xl border border-[#363739] bg-[#07080a] p-6 sm:p-8 key-shadow space-y-6">
+            <div className="rounded-[8px] border border-[#d8d8d8] bg-[#ffffff] p-6 sm:p-8 space-y-6">
               <div>
-                <h3 className="text-lg font-semibold text-white">Voice Coach Spoken Language</h3>
-                <p className="text-xs text-[#9c9c9d] mt-1">
+                <h3 className="text-lg font-semibold text-[#080808]">Voice Coach Spoken Language</h3>
+                <p className="text-xs text-[#5a5a5a] mt-1">
                   Controls synthesized audio cues triggered during settlement, angular corrections, and posture completion.
                 </p>
               </div>
@@ -1229,21 +1289,21 @@ export default function App() {
                     key={opt.value}
                     type="button"
                     onClick={() => setPendingVoiceMode(opt.value)}
-                    className={`flex w-full items-center gap-4 rounded-xl border p-4 text-left transition-all ${
+                    className={`flex w-full items-center gap-4 rounded-[8px] border p-4 text-left transition-colors ${
                       pendingVoiceMode === opt.value
-                        ? 'border-[#ff6363] bg-[#111214] key-shadow'
-                        : 'border-[#363739] bg-[#07080a] hover:border-[#454647]'
+                        ? 'border-[#146ef5] bg-[#f0f0f0]'
+                        : 'border-[#d8d8d8] bg-[#ffffff] hover:bg-[#f0f0f0]/60'
                     }`}
                   >
                     <span className="text-2xl">{opt.icon}</span>
                     <div className="flex-1">
-                      <p className={`text-sm font-semibold ${pendingVoiceMode === opt.value ? 'text-white' : 'text-stone-300'}`}>
+                      <p className="text-sm font-medium text-[#080808]">
                         {opt.label}
                       </p>
-                      <p className="text-xs text-[#9c9c9d]">{opt.sub}</p>
+                      <p className="text-xs text-[#5a5a5a]">{opt.sub}</p>
                     </div>
                     {pendingVoiceMode === opt.value && (
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#ff6363] text-white">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-[4px] bg-[#146ef5] text-white">
                         <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
                         </svg>
@@ -1253,7 +1313,7 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-[#363739]/60">
+              <div className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-[#d8d8d8]">
                 <button
                   type="button"
                   onClick={() => {
@@ -1261,17 +1321,17 @@ export default function App() {
                     if (pendingVoiceMode === 'off') voiceCoach.cancel()
                   }}
                   disabled={pendingVoiceMode === voiceMode}
-                  className={`inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-xs font-semibold transition-all ${
+                  className={`inline-flex items-center gap-2 rounded-[4px] px-5 py-2.5 text-xs font-medium transition-colors ${
                     pendingVoiceMode === voiceMode
-                      ? 'cursor-default bg-[#1b1c1e] text-[#6a6b6c] border border-[#363739]'
-                      : 'bg-[#e6e6e6] text-[#1b1c1e] hover:bg-white key-shadow'
+                      ? 'cursor-default bg-[#f0f0f0] text-[#5a5a5a] border border-[#d8d8d8]'
+                      : 'bg-[#146ef5] text-white hover:bg-[#1366e2]'
                   }`}
                 >
                   {pendingVoiceMode === voiceMode ? '✓ Preference Saved' : 'Save Preference'}
                 </button>
 
                 {pendingVoiceMode === voiceMode && (
-                  <p className="text-xs font-mono text-emerald-400">
+                  <p className="text-xs font-mono text-[#146ef5]">
                     Active Language: {voiceMode === 'en' ? 'English' : voiceMode === 'mr' ? 'मराठी' : 'Muted'}
                   </p>
                 )}

@@ -60,11 +60,11 @@ export function CompactPressureCard({ onClose }: CompactPressureCardProps) {
 
   return (
     <div
-      className="overflow-hidden rounded-2xl border border-[#363739] bg-[#07080a]/95 backdrop-blur-md shadow-2xl key-shadow animate-hero-reveal"
+      className="overflow-hidden rounded-xl bg-[#1e1e2a]/95 backdrop-blur-md border border-[#70707d]/30 animate-hero-reveal"
       style={{ width: 176 }}
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-[#363739] bg-[#111214] px-2.5 py-1.5">
+      <div className="flex items-center justify-between border-b border-[#70707d]/25 bg-[#272735] px-2.5 py-1.5">
         <div className="flex items-center gap-1.5">
           <span
             className={`h-1.5 w-1.5 rounded-full ${
@@ -75,7 +75,7 @@ export function CompactPressureCard({ onClose }: CompactPressureCardProps) {
                 : 'animate-ping bg-amber-400'
             }`}
           />
-          <span className="text-[10px] font-mono font-bold text-[#ff6363] tracking-wide">
+          <span className="text-[10px] font-mono font-medium text-[#ededf3] tracking-wide">
             MAT PRESSURE
           </span>
         </div>
@@ -83,7 +83,7 @@ export function CompactPressureCard({ onClose }: CompactPressureCardProps) {
           <button
             type="button"
             onClick={onClose}
-            className="text-[10px] text-[#6a6b6c] hover:text-white leading-none"
+            className="text-[10px] text-[#c3c3cc] hover:text-white leading-none"
             title="Hide pressure window"
           >
             ✕
@@ -92,29 +92,23 @@ export function CompactPressureCard({ onClose }: CompactPressureCardProps) {
       </div>
 
       {/* Dual-Foot Mat Topology Grid */}
-      <div className="relative p-2 bg-[#0b0c0e]">
+      <div className="relative p-2 bg-[#171721]">
         {/* Center dashed divider */}
-        <div className="absolute left-1/2 top-2 bottom-2 w-px -translate-x-1/2 border-l border-dashed border-[#363739]/80" />
+        <div className="absolute left-1/2 top-2 bottom-2 w-px -translate-x-1/2 border-l border-dashed border-[#70707d]/40" />
 
         <div className="relative grid grid-cols-2 gap-2">
           {/* Left Track */}
           <div className="flex flex-col items-center gap-1.5">
-            <span className="text-[8px] font-mono uppercase tracking-wider text-[#6a6b6c]">
+            <span className="text-[8px] font-mono uppercase tracking-wider text-[#c3c3cc]">
               Left
             </span>
             {leftNodes.map((node) => (
               <div
                 key={node.label}
-                className="w-full rounded-lg border border-[#363739] bg-[#07080a] px-1.5 py-1 text-center transition-all duration-300"
-                style={{
-                  boxShadow:
-                    node.pct > 20
-                      ? `0 0 12px -2px rgba(255, 99, 99, ${node.pct / 100})`
-                      : undefined,
-                }}
+                className="w-full rounded-lg bg-[#1e1e2a] px-1.5 py-1 text-center transition-colors duration-200"
               >
-                <p className="text-[8px] text-[#6a6b6c] leading-tight">{node.label}</p>
-                <p className={`font-mono text-[11px] font-bold leading-tight ${textColour(node.pct)}`}>
+                <p className="text-[8px] text-[#c3c3cc] leading-tight">{node.label}</p>
+                <p className={`font-mono text-[11px] font-medium leading-tight ${textColour(node.pct)}`}>
                   {node.pct}%
                 </p>
               </div>
@@ -123,22 +117,16 @@ export function CompactPressureCard({ onClose }: CompactPressureCardProps) {
 
           {/* Right Track */}
           <div className="flex flex-col items-center gap-1.5">
-            <span className="text-[8px] font-mono uppercase tracking-wider text-[#6a6b6c]">
+            <span className="text-[8px] font-mono uppercase tracking-wider text-[#c3c3cc]">
               Right
             </span>
             {rightNodes.map((node) => (
               <div
                 key={node.label}
-                className="w-full rounded-lg border border-[#363739] bg-[#07080a] px-1.5 py-1 text-center transition-all duration-300"
-                style={{
-                  boxShadow:
-                    node.pct > 20
-                      ? `0 0 12px -2px rgba(99, 161, 255, ${node.pct / 100})`
-                      : undefined,
-                }}
+                className="w-full rounded-lg bg-[#1e1e2a] px-1.5 py-1 text-center transition-colors duration-200"
               >
-                <p className="text-[8px] text-[#6a6b6c] leading-tight">{node.label}</p>
-                <p className={`font-mono text-[11px] font-bold leading-tight ${textColour(node.pct)}`}>
+                <p className="text-[8px] text-[#c3c3cc] leading-tight">{node.label}</p>
+                <p className={`font-mono text-[11px] font-medium leading-tight ${textColour(node.pct)}`}>
                   {node.pct}%
                 </p>
               </div>
@@ -148,13 +136,13 @@ export function CompactPressureCard({ onClose }: CompactPressureCardProps) {
       </div>
 
       {/* Footer summary */}
-      <div className="flex items-center justify-between border-t border-[#363739] bg-[#07080a] px-2.5 py-1 text-[9px] font-mono">
-        <span className="text-[#9c9c9d]">
+      <div className="flex items-center justify-between border-t border-[#70707d]/25 bg-[#1e1e2a] px-2.5 py-1 text-[9px] font-mono">
+        <span className="text-[#c3c3cc]">
           Load <strong className={textColour(overallLoad)}>{overallLoad}%</strong>
         </span>
-        <span className="text-[#9c9c9d]">
-          <strong className="text-white">{leftLoad}</strong>L /{' '}
-          <strong className="text-white">{rightLoad}</strong>R
+        <span className="text-[#c3c3cc]">
+          <strong className="text-[#ededf3]">{leftLoad}</strong>L /{' '}
+          <strong className="text-[#ededf3]">{rightLoad}</strong>R
         </span>
       </div>
     </div>

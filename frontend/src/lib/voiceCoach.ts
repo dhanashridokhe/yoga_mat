@@ -165,8 +165,9 @@ class VoiceCoach {
   private lastSpokenText = ''
   private lastSpokenTime = 0
   private isSpeaking = false
-  private cooldownMs = 3600
-  private repeatCooldownMs = 6500
+  private cooldownMs = 4000
+  private repeatCooldownMs = 8000
+  private lastSignature = ''
   private activeSession = false
   private voices: SpeechSynthesisVoice[] = []
   private currentUtterance: SpeechSynthesisUtterance | null = null
@@ -326,6 +327,30 @@ class VoiceCoach {
       this.speakUtterance(speechMr, 'mr-IN', 0.90, () => { this.isSpeaking = false }, 'hi-IN')
     } else {
       this.speakUtterance(speechEn, 'en-IN', 0.95, () => { this.isSpeaking = false }, 'en-US')
+    }
+  }
+
+  /**
+   * Dynamic 1-sentence coaching cue triggered only when movement or alignment changes
+   * with a strict 4-second cooldown. Zero hardcoded per-pose script templates.
+   */
+  public speakDynamicCue(enText: string, mrText: string, signature: string, mode: VoiceMode) {
+    if (!this.activeSession || mode === 'off' || !enText || typeof window === 'undefined' || !('speechSynthesis' in window)) return
+    const now = performance.now()
+    if (now - this.lastSpokenTime < this.cooldownMs) return
+    if (this.lastSignature === signature && now - this.lastSpokenTime < this.repeatCooldownMs) return
+
+    this.cancel()
+    this.activeSession = true
+    this.lastSpokenText = enText
+    this.lastSignature = signature
+    this.lastSpokenTime = now
+    this.isSpeaking = true
+
+    if (mode === 'mr') {
+      this.speakUtterance(mrText || enText, 'mr-IN', 0.92, () => { this.isSpeaking = false }, 'hi-IN')
+    } else {
+      this.speakUtterance(enText, 'en-IN', 0.96, () => { this.isSpeaking = false }, 'en-US')
     }
   }
 

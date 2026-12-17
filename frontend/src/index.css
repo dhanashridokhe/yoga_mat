@@ -1,79 +1,79 @@
 @import "tailwindcss";
 
 @theme {
-  --color-void-black: #040506;
-  --color-ink: #07080a;
-  --color-obsidian: #111214;
-  --color-graphite: #1b1c1e;
-  --color-smoke: #6a6b6c;
-  --color-ash: #9c9c9d;
-  --color-mist: #e6e6e6;
-  --color-iron: #454647;
-  --color-slate: #2f3031;
+  /* Webflow Design Tokens */
+  --color-webflow-blue: #146ef5;
+  --color-indigo-ink: #1366e2;
+  --color-mercury-tint: #6ca7ff;
+  --color-mint-pulse: #60ed76;
+  --color-apricot-glow: #ffa666;
+  --color-obsidian: #080808;
   --color-pure-white: #ffffff;
-  --color-coral-pulse: #ff6363;
-  --color-ember-hush: #452324;
-  --color-electric-sky: #63a1ff;
-  --color-cobalt-edge: #143ca3;
-  --color-deep-space: #02193b;
-  --color-info-blue: #56c2ff;
-  --color-success-green: #59d499;
+  --color-slate: #5a5a5a;
+  --color-ash-border: #d8d8d8;
+  --color-smoke: #bdbdbd;
+  --color-graphite: #222222;
+  --color-onyx: #171717;
+  --color-mist: #f0f0f0;
+  --color-charcoal: #292929;
 
-  --font-inter: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-geistmono: 'JetBrains Mono', 'GeistMono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-wf-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-wf-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
-  --color-void-black: #040506;
-  --color-ink: #07080a;
-  --color-obsidian: #111214;
-  --color-graphite: #1b1c1e;
-  --color-smoke: #6a6b6c;
-  --color-ash: #9c9c9d;
-  --color-mist: #e6e6e6;
-  --color-iron: #454647;
-  --color-slate: #2f3031;
-  --color-border: #363739;
+  --color-webflow-blue: #146ef5;
+  --color-indigo-ink: #1366e2;
+  --color-mercury-tint: #6ca7ff;
+  --color-mint-pulse: #60ed76;
+  --color-apricot-glow: #ffa666;
+  --color-obsidian: #080808;
   --color-pure-white: #ffffff;
-  --color-coral-pulse: #ff6363;
-  --color-ember-hush: #452324;
-  --color-electric-sky: #63a1ff;
-  --color-cobalt-edge: #143ca3;
-  --color-deep-space: #02193b;
-  --color-info-blue: #56c2ff;
-  --color-success-green: #59d499;
+  --color-slate: #5a5a5a;
+  --color-ash-border: #d8d8d8;
+  --color-smoke: #bdbdbd;
+  --color-graphite: #222222;
+  --color-onyx: #171717;
+  --color-mist: #f0f0f0;
+  --color-charcoal: #292929;
 
-  --font-inter: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-geistmono: 'JetBrains Mono', 'GeistMono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --shadow-lg: rgba(0, 0, 0, 0.01) 0px 54px 22px 0px, rgba(0, 0, 0, 0.04) 0px 30px 18px 0px, rgba(0, 0, 0, 0.08) 0px 13px 13px 0px, rgba(0, 0, 0, 0.09) 0px 3px 7px 0px;
+  --shadow-xl: rgba(0, 0, 0, 0.02) 0px 67px 27px 0px, rgba(0, 0, 0, 0.06) 0px 38px 23px 0px, rgba(0, 0, 0, 0.1) 0px 17px 17px 0px, rgba(0, 0, 0, 0.12) 0px 4px 9px 0px;
 }
 
 html,
 body,
 #root {
   min-height: 100%;
-  background-color: #040506;
-  color: #ffffff;
-  font-family: var(--font-inter);
+  background-color: #ffffff;
+  color: #080808;
+  font-family: var(--font-wf-sans);
+  font-weight: 400;
+  line-height: 1.5;
 }
 
-/* Custom scrollbars for dark mode */
+.font-wf-display {
+  font-family: var(--font-wf-sans);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Light Studio Scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #040506;
+  background: #f0f0f0;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1b1c1e;
-  border-radius: 9999px;
-  border: 1px solid #363739;
+  background: #bdbdbd;
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #2f3031;
+  background: #5a5a5a;
 }
 
-/* Button focus */
 button {
   cursor: pointer;
 }
@@ -81,77 +81,35 @@ button {
 button:focus-visible,
 select:focus-visible,
 input:focus-visible {
-  outline: 2px solid #ff6363;
+  outline: 2px solid #146ef5;
   outline-offset: 2px;
 }
 
-/* Raycast key cap shadow */
-.key-shadow {
-  box-shadow: rgba(255, 255, 255, 0.05) 0px 1px 0px 0px inset,
-              rgba(255, 255, 255, 0.22) 0px 0px 0px 1px,
-              rgba(0, 0, 0, 0.2) 0px -1px 0px 0px inset;
+.wf-shadow-xl {
+  box-shadow: var(--shadow-xl);
 }
 
-.key-shadow-subtle {
-  box-shadow: rgba(255, 255, 255, 0.05) 0px 1px 0px 0px inset,
-              rgba(255, 255, 255, 0.12) 0px 0px 0px 1px,
-              rgba(0, 0, 0, 0.15) 0px -1px 0px 0px inset;
+.wf-card-hover:hover {
+  box-shadow: var(--shadow-lg);
 }
 
-.key-shadow-accent {
-  box-shadow: rgba(255, 255, 255, 0.1) 0px 1px 0px 0px inset,
-              rgba(255, 99, 99, 0.4) 0px 0px 0px 1px,
-              rgba(0, 0, 0, 0.3) 0px -1px 0px 0px inset;
-}
-
-/* Glass blur nav */
+/* Sticky light navigation (solid white for crisp 20:1 contrast) */
 .glass-nav {
-  background: rgba(7, 8, 10, 0.85);
-  backdrop-filter: blur(48px);
-  -webkit-backdrop-filter: blur(48px);
-  border: 1px solid #363739;
+  background: #ffffff;
+  border-bottom: 1px solid #d8d8d8;
 }
 
-/* Hero reveal animations */
 @keyframes heroReveal {
   0% {
     opacity: 0;
-    transform: translateY(24px) scale(0.98);
+    transform: translateY(14px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes heroGlowPulse {
-  0%, 100% {
-    opacity: 0.45;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.75;
-    transform: scale(1.04);
-  }
-}
-
-@keyframes subtleFloat {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-8px);
+    transform: translateY(0);
   }
 }
 
 .animate-hero-reveal {
-  animation: heroReveal 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-hero-glow {
-  animation: heroGlowPulse 8s ease-in-out infinite;
-}
-
-.animate-subtle-float {
-  animation: subtleFloat 5s ease-in-out infinite;
+  animation: heroReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

@@ -140,13 +140,31 @@ def rotate_landmarks_3d(pts: np.ndarray, yaw_deg: float, pitch_deg: float) -> np
     R = Ry @ Rx
     return pts @ R.T
 
+MIRROR_PAIRS = [
+    (1, 4), (2, 5), (3, 6), (7, 8), (9, 10),
+    (11, 12), (13, 14), (15, 16), (17, 18), (19, 20), (21, 22),
+    (23, 24), (25, 26), (27, 28), (29, 30), (31, 32),
+]
+
+def mirror_landmarks_3d(lms: np.ndarray) -> np.ndarray:
+    """Horizontally mirrors (33, 4) landmarks and swaps left/right anatomical indices."""
+    m = lms.copy()
+    m[:, 0] = -m[:, 0]
+    for l_idx, r_idx in MIRROR_PAIRS:
+        m[[l_idx, r_idx]] = m[[r_idx, l_idx]]
+    return m
+
 def augment_sample(row132: np.ndarray) -> list[np.ndarray]:
-    """Generates 4 augmented variations with camera perspective tilt & rotation."""
+    """Generates 6 augmented variations: horizontal mirror + camera perspective tilt & rotation."""
     lms = row132.reshape(33, 4)
     pts = lms[:, :3]
     vis = lms[:, 3:4]
     
     variations = []
+
+    # Variation 0: Exact horizontal mirror (handles left/right facing & webcam mirroring)
+    m_lms = mirror_landmarks_3d(lms)
+    variations.append(row132_to_kinematic158(m_lms.flatten()))
     
     # Variation 1: Slight diagonal yaw (+12 deg) + laptop downward tilt (+7 deg)
     p1 = rotate_landmarks_3d(pts, yaw_deg=12.0, pitch_deg=7.0)
@@ -170,6 +188,12 @@ def augment_sample(row132: np.ndarray) -> list[np.ndarray]:
     p4 += np.random.normal(0, 0.005, p4.shape).astype(np.float32)
     r4_132 = np.concatenate([p4, vis], axis=1).flatten()
     variations.append(row132_to_kinematic158(r4_132))
+
+    # Variation 5: Mirrored + diagonal yaw (+10 deg) + slight jitter
+    mp = rotate_landmarks_3d(m_lms[:, :3], yaw_deg=10.0, pitch_deg=5.0)
+    mp += np.random.normal(0, 0.006, mp.shape).astype(np.float32)
+    r5_132 = np.concatenate([mp, m_lms[:, 3:4]], axis=1).flatten()
+    variations.append(row132_to_kinematic158(r5_132))
     
     return variations
 
@@ -236,14 +260,15 @@ def load_and_build_dataset():
     return X_train, y_train, X_test, y_test
 
 def build_model(input_dim: int = 158, num_classes: int = 9) -> tf.keras.Model:
+    reg = tf.keras.regularizers.l2(1e-4)
     model = tf.keras.Sequential([
         tf.keras.layers.Input(shape=(input_dim,), name="kinematic_input"),
         tf.keras.layers.BatchNormalization(name="batch_norm"),
-        tf.keras.layers.Dense(256, activation="relu", name="dense_256"),
+        tf.keras.layers.Dense(256, activation="relu", kernel_regularizer=reg, name="dense_256"),
         tf.keras.layers.Dropout(0.30, name="drop_1"),
-        tf.keras.layers.Dense(128, activation="relu", name="dense_128"),
+        tf.keras.layers.Dense(128, activation="relu", kernel_regularizer=reg, name="dense_128"),
         tf.keras.layers.Dropout(0.20, name="drop_2"),
-        tf.keras.layers.Dense(64, activation="relu", name="dense_64"),
+        tf.keras.layers.Dense(64, activation="relu", kernel_regularizer=reg, name="dense_64"),
         tf.keras.layers.Dropout(0.10, name="drop_3"),
         tf.keras.layers.Dense(num_classes, activation="softmax", name="dense_output")
     ], name="yoga_kinematic_mlp")

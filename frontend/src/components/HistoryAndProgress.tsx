@@ -86,26 +86,25 @@ export function HistoryAndProgress({
   // ── Empty state ─────────────────────────────────────────────────────────────
   if (sessions.length === 0) {
     return (
-      <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="flex min-h-[460px] flex-col items-center justify-center rounded-2xl border border-[#363739] bg-[#07080a] p-8 sm:p-12 text-center key-shadow">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#363739] bg-[#111214] text-3xl">
+      <div className="w-full px-4 sm:px-6 lg:px-10 py-16">
+        <div className="flex min-h-[420px] flex-col items-center justify-center rounded-[8px] border border-[#d8d8d8] bg-[#ffffff] p-8 sm:p-12 text-center">
+          <div className="flex h-14 w-14 items-center justify-center rounded-[8px] border border-[#d8d8d8] bg-[#f0f0f0] text-2xl">
             📊
           </div>
-          <span className="mt-4 font-mono text-[11px] uppercase tracking-widest text-[#ff6363]">
+          <span className="mt-4 text-[13px] font-medium uppercase tracking-[0.1em] text-[#5a5a5a]">
             Longitudinal Telemetry
           </span>
-          <h3 className="mt-2 text-2xl font-semibold text-white tracking-tight">
+          <h3 className="font-wf-display mt-2 text-2xl text-[#080808]">
             No Saved Practice Sessions Yet
           </h3>
-          <p className="mt-3 max-w-lg text-sm text-[#9c9c9d] leading-relaxed">
-            अद्याप कोणताही सेव्ह केलेला सराव इतिहास नाही. Start a practice in the <strong className="text-white">Live Yoga Coach</strong>, refine your postures, and click <strong className="text-emerald-400">Save Session</strong> to record your genuine biomechanical progress here.
+          <p className="mt-3 max-w-lg text-sm text-[#5a5a5a] leading-relaxed">
+            अद्याप कोणताही सेव्ह केलेला सराव इतिहास नाही. Start a practice in the <strong className="text-[#080808]">Live Yoga Coach</strong>, refine your postures, and click <strong className="text-[#146ef5]">Save Session</strong> to record your genuine biomechanical progress here.
           </p>
           <button
             type="button"
             onClick={onStartPractice}
-            className="mt-8 inline-flex items-center gap-2.5 rounded-lg bg-[#e6e6e6] px-6 py-3.5 text-sm font-semibold text-[#1b1c1e] hover:bg-white hover:scale-[1.02] active:scale-[0.98] transition-all key-shadow"
+            className="mt-8 inline-flex items-center gap-2 rounded-[4px] bg-[#146ef5] px-5 py-3 text-sm font-medium text-[#ffffff] hover:bg-[#1366e2] transition-colors"
           >
-            <span>🧘</span>
             <span>Start Yoga Practice · सराव सुरू करा</span>
           </button>
         </div>
@@ -114,19 +113,16 @@ export function HistoryAndProgress({
   }
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-12 space-y-8">
 
       {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-[#363739]/60 pb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-[#d8d8d8] pb-6">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-[#ff6363]" />
-            <span className="text-xs font-mono uppercase tracking-widest text-[#ff6363]">Longitudinal Telemetry</span>
-          </div>
-          <h2 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+          <span className="text-[13px] font-medium uppercase tracking-[0.1em] text-[#5a5a5a]">Longitudinal Telemetry</span>
+          <h2 className="font-wf-display mt-1 text-2xl sm:text-3xl text-[#080808]">
             Progress Reports &amp; History
           </h2>
-          <p className="mt-1 text-sm text-[#9c9c9d]">
+          <p className="mt-1 text-sm text-[#5a5a5a]">
             Session-wise posture accuracy progress, biomechanical strengths, and joint calibration history.
           </p>
         </div>
